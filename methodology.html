@@ -1,0 +1,214 @@
+<h2>1. What this model answers</h2>
+<p>The visible arbitrage &mdash; ex-stock Paradip minus landed CFR &mdash; is a
+<em>gross</em> spread. It is not margin. Between the ship's rail and the
+buyer's truck sits a stack of duty, handling, carry, shrinkage and currency
+cost that is largely invisible in the screen prices. This model makes that
+stack explicit and asks a single question: <b>what is left per tonne?</b></p>
+
+<p>It runs two businesses off one cost stack:</p>
+<ul>
+<li><b>Trader P&amp;L</b> &mdash; you buy FOB, carry the freight, the flat price,
+the FX and the dwell, and sell ex-stock. Margin is the residual.</li>
+<li><b>Facility P&amp;L</b> &mdash; you own the yard and charge for handling and
+storage. Nearly all the trader's cost lines are your revenue lines, and you
+carry almost no price risk.</li>
+</ul>
+
+<div class="flag"><b>Convention.</b> Every input marked with an amber dot
+(<span class="unver"></span>) is an <b>unverified placeholder</b>, following the
+<code>verified: false</code> convention already used in
+<code>commodex/config/specs.yaml</code>. Port tariffs, plot rents and loss
+factors are commercially negotiated and site-specific. Replace them with your
+own quotes before you trust any number on this page.</div>
+
+<h2>2. Unit convention</h2>
+<p>The base unit is <b>one tonne of bill-of-lading quantity</b> &mdash; one tonne
+loaded at Richards Bay. Every cost is expressed per B/L tonne. Revenue is
+scaled <em>down</em> by the cumulative yield, because you sell fewer tonnes than
+you bought.</p>
+<div class="eq">yield = (1 - transit) x (1 - discharge) x (1 - stockpile) x (1 - reclaim)
+revenue per B/L tonne = ex-stock price / FX x CV factor x yield</div>
+<p>This is the most common modelling error in physical coal: netting losses off
+tonnage <em>and</em> off price, or forgetting them entirely. Handling it once, in
+one place, means the loss assumptions can be stress-tested without
+double-counting.</p>
+
+<h2>3. The landed cost chain</h2>
+<div class="eq">CFR   = FOB + freight            (or entered directly)
+CIF   = CFR + marine insurance
+AV    = CIF                     (Indian assessable value; landing charges withdrawn 2017)
+duty  = AV x (BCD + AIDC) + BCD x SWS + AV x other levies
+GST   = (AV + duty) x GST rate</div>
+
+<h4>Why GST is a financing cost, not a P&amp;L cost</h4>
+<p>India moved coal from 5% GST + &#8377;400/t compensation cess to a flat
+<b>18% GST from September 2025</b>, and in doing so removed the inverted duty
+structure that had been trapping input credits. For a registered trader selling
+domestically, that 18% is now fully creditable &mdash; it is recovered against
+output GST rather than expensed.</p>
+<p>So it does not appear in the margin. What <em>does</em> appear is the cost of
+funding roughly $23/t of tax from the day it is paid at customs to the day the
+credit is realised. At 9.5% over ~86 days that is about $0.53/t. Switch
+<code>GST recoverable</code> off and the same $23/t lands in the P&amp;L in full,
+which is what happens to an unregistered buyer or a trader stuck in a
+persistent refund position.</p>
+<div class="flag">The abolition of the &#8377;400/t cess is worth roughly
+<b>$4.2/t</b> to import economics. Any model, spreadsheet or broker running on
+pre-September-2025 assumptions is understating the import arb by about that
+much. Verify the current effective BCD and AIDC against the live CBIC
+notification for HS&nbsp;27011920 &mdash; the 10% figure quoted by most tariff
+lookup sites is the schedule rate, not the effective notified rate.</div>
+
+<h2>4. Cost of storage &mdash; the rationale</h2>
+<p>Storage cost is not a single number to be looked up. It decomposes into six
+independent drivers, only one of which is the rent.</p>
+
+<h4>4.1 Ground rent is derived, not quoted</h4>
+<p>A plot is leased by area; coal is sold by weight. The bridge between them is
+how many tonnes actually sit on a square metre, and that is not
+density&nbsp;&times;&nbsp;height &mdash; a stockpile is not a cuboid and a yard is
+not all stockpile.</p>
+<div class="eq">tonnes per m&sup2; = bulk density x stack height x pile shape factor x yard utilisation
+rent per tonne     = plot rent / tonnes per m&sup2; x dwell months / FX</div>
+<ul>
+<li><b>Bulk density</b> &mdash; RB bituminous, uncompacted: 0.80&ndash;0.90 t/m&sup3;.</li>
+<li><b>Stack height</b> &mdash; capped by equipment reach and, more bindingly, by
+self-heating risk. 6&ndash;10 m is the normal port range.</li>
+<li><b>Pile shape factor</b> &mdash; at a ~38&deg; angle of repose a trapezoidal
+windrow fills only 0.65&ndash;0.75 of its bounding box; a conical pile about 0.5.
+Ignoring this overstates capacity by a third.</li>
+<li><b>Yard utilisation</b> &mdash; aisles, haul roads, drainage, and separation
+between parcels of different grades or owners. 0.6&ndash;0.75 of gross leased area.</li>
+</ul>
+<p>The four multiply. At 0.85&nbsp;&times;&nbsp;7&nbsp;&times;&nbsp;0.70&nbsp;&times;&nbsp;0.65
+you get 2.71&nbsp;t/m&sup2; &mdash; against a naive 5.95&nbsp;t/m&sup2; from density
+&times; height alone. <b>The naive figure understates rent per tonne by 55%</b>,
+and overstates yard capacity by the same factor, which is the error that sinks
+storage business cases.</p>
+
+<h4>4.2 Cost of carry usually dominates</h4>
+<p>Carry runs on the whole cash conversion cycle, not just the days in the pile:</p>
+<div class="eq">cash days = voyage + clearance + dwell + buyer credit - supplier credit
+carry     = (CIF + duty + port costs) x rate x cash days / 365</div>
+<p>On the India base case that is 89 days on ~$139/t of employed capital &mdash;
+around <b>$3.2/t</b>, roughly five times the ground rent. This is why storage
+economics track the policy rate far more closely than they track land prices,
+and why the same physical facility is a different business in Karachi (KIBOR
+plus spread) than in Paradip.</p>
+
+<h4>4.3 Quantity loss</h4>
+<p>Four stages, each a percentage of what survived the last: transit (B/L versus
+draft survey), discharge and conveying, stockpile (wind, dust, rain runoff,
+compaction into the pad, plain invisible loss), and reclaim. Stockpile loss is
+expressed <b>per month</b> because it scales with dwell; the others do not.</p>
+
+<h4>4.4 Quality degradation</h4>
+<p>Coal oxidises. Calorific value decays at roughly 0.3&ndash;0.8% per month for
+bituminous coal in an open tropical stockpile, faster through monsoon. Because
+coal is priced on energy, that is a direct price haircut, applied pro-rata
+against the CV basis of the quote.</p>
+<div class="flag"><b>Grade discipline.</b> RB3 is nominally 4,800 kcal/kg NAR.
+If the Paradip assessment you are marking against is a 5,000 NAR grade, a
+straight price comparison overstates your realisation by about 4% &mdash;
+some $5.5/t, which is more than the entire visible arb. The CV normalisation
+block exists to stop exactly that.</div>
+
+<h4>4.5 Insurance, rehandling, stockpile opex</h4>
+<p>Stock insurance runs on value and dwell. Rehandling is triggered when dwell
+exceeds the turn interval &mdash; piles held beyond about 60 days generally need
+turning to manage self-heating. Stockpile opex covers dozing, compaction, dust
+suppression (materially tighter under current Indian port environmental norms),
+drainage and security.</p>
+
+<h4>4.6 What it adds up to</h4>
+<p>On the India base case, holding a tonne for 45 days costs roughly
+<b>$6/t all-in</b>, of which ground rent is about $0.68. Anyone quoting a
+storage cost as "the plot rent" is understating it by an order of magnitude.</p>
+
+<h2>5. Discharge, port and clearance</h2>
+<p>Charged on <em>discharged</em> tonnes, not B/L tonnes. Stevedoring and grab
+discharge, port dues and wharfage, berth-to-yard haulage, draft survey and
+sampling, and CHA clearance. Every one is commercially negotiated; the defaults
+here are placeholders.</p>
+<p>Demurrage is modelled as an <b>expected value</b> rather than a point estimate,
+because it is a probabilistic cost that shows up on a minority of cargoes:</p>
+<div class="eq">demurrage per tonne = rate/day x expected days x probability / cargo size</div>
+<p>Booking it at zero because "we usually don't pay it" is how a $0.30/t cost
+becomes an unbudgeted surprise on the cargo that waits nine days at anchorage.</p>
+
+<h2>6. FX</h2>
+<p>You pay USD and receive local currency, with 60&ndash;120 days in between.
+Hedging that receivable is not free. Because INR carries a forward premium
+against USD, selling INR forward converts at a <em>worse</em> rate than spot:</p>
+<div class="eq">forward = spot x (1 + premium x tenor / 365)
+hedge cost = revenue/spot - revenue/forward</div>
+<p>At a 2.4% annual premium over 90 days that is about $0.81/t &mdash; roughly 8%
+of the gross spread, for INR. For PKR, where the forward premium runs into
+double digits, hedging the full tenor can cost several dollars a tonne, which is
+why Pakistani importers frequently run the exposure unhedged and take the
+volatility instead. The model prices both; it does not tell you which is wise.</p>
+
+<h2>7. Facility economics</h2>
+<p>The operator view inverts the stack. Revenue is the tariff card &mdash;
+handling in, storage beyond the free period, handling out, ancillaries. Cost is
+annual opex plus a <b>capital charge computed as an annuity</b>:</p>
+<div class="eq">CRF = wacc x (1+wacc)^life / ((1+wacc)^life - 1)
+capital charge = capex x CRF</div>
+<p>An annuity is used rather than straight-line depreciation because it recovers
+both the capital and the required return on it in one level figure, which is the
+number a tariff has to beat for the project to be worth building.</p>
+
+<h4>Capacity is not a free variable</h4>
+<p>Throughput and dwell are linked through the same physical constants as the
+rent calculation:</p>
+<div class="eq">static capacity   = yard area x tonnes per m&sup2;
+max throughput    = static capacity x 365 / dwell days</div>
+<p>At fixed area, halving dwell doubles saleable throughput. For a storage
+business this is the dominant lever &mdash; more so than tariff &mdash; and the
+model flags any throughput assumption the yard cannot physically turn.</p>
+
+<h2>8. If you own both</h2>
+<p>When the trader and the yard are the same group, the storage lines the trader
+pays are an internal transfer. What the group actually gives up is the yard's
+<b>incremental</b> cost of serving that tonne, not its fully-loaded cost &mdash;
+the fixed base is already being carried by third-party throughput. Charging
+fully-loaded cost to an own-account tonne would make self-storage look worse
+than renting, which is the wrong answer.</p>
+<p>The exception is a full yard. Once utilisation hits 100%, an own-account tonne
+displaces a paying one, and the correct charge becomes the lost EBIT. The model
+switches to that basis automatically.</p>
+
+<h2>9. Known limitations</h2>
+<ul>
+<li><b>Deterministic.</b> Single point estimates, no distributions. The tornado
+and two-way grids are the substitute for a Monte Carlo, which this does not do.</li>
+<li><b>One cargo, one sale.</b> No blending across parcels, no partial
+liftings on different dates, no inventory layering or weighted-average costing.</li>
+<li><b>No price path.</b> Ex-stock is assumed flat over the dwell. In reality
+holding stock is a long flat-price position and the dwell decision is itself a
+market view &mdash; the model prices the <em>cost</em> of that position, not its
+expected payoff.</li>
+<li><b>Tax treatment simplified.</b> No corporate income tax, transfer pricing,
+or customs valuation disputes. Advance income tax is modelled as recoverable
+with a lag; in practice recovery can be considerably slower.</li>
+<li><b>Freight is an input.</b> No voyage calculation, bunker exposure, port
+rotation, or laytime modelling behind the $/t number.</li>
+<li><b>Duty rates need verification.</b> BCD, AIDC and SWS defaults are
+placeholders. Confirm against the live CBIC notification before relying on them.</li>
+</ul>
+
+<h2>10. How to use it</h2>
+<ol>
+<li>Set the jurisdiction preset, then enter today's <b>FOB</b>, <b>freight</b> and
+<b>ex-stock</b> &mdash; the three that move daily.</li>
+<li>Check the <b>GST-inclusive</b> toggle against your price source. Getting this
+wrong is worth double digits per tonne.</li>
+<li>Replace every amber-dotted default with your own negotiated numbers. Until
+you do, the absolute margin is indicative and only the <em>sensitivities</em> are
+trustworthy.</li>
+<li>Read the breakeven table before the margin. "What ex-stock price do I need"
+is a more useful question than "what is my margin today", because it tells you
+where your bid has to be.</li>
+<li>Use <b>Share scenario</b> to send a colleague the exact case &mdash; the full
+input set is encoded in the URL, so nothing is lost in translation.</li>
+</ol>

@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coal Arb &amp; Storage Model</title>
+<style>
+:root{
+  --bg:#0b0d0f; --panel:#101317; --panel2:#14181d; --border:#2a2e35;
+  --text:#e8e8e0; --muted:#8a8f98; --accent:#ff9f1c;
+  --pos:#3ddc84; --neg:#ff5c5c;
+  --mono:'Consolas','SF Mono','Menlo','Courier New',monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:var(--mono);font-size:12.5px;line-height:1.5}
+h1,h2,h3{font-weight:600;margin:0}
+a{color:var(--accent)}
+
+/* ---- header ---- */
+header{position:sticky;top:0;z-index:40;background:var(--panel);
+  border-bottom:1px solid var(--border);padding:10px 16px}
+.hrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+h1{font-size:14px;letter-spacing:.14em;color:var(--accent);text-transform:uppercase}
+.seg-ctl{display:flex;border:1px solid var(--border);border-radius:3px;overflow:hidden}
+.seg-ctl button{background:var(--panel2);color:var(--muted);border:0;
+  padding:6px 13px;font:inherit;cursor:pointer;border-right:1px solid var(--border)}
+.seg-ctl button:last-child{border-right:0}
+.seg-ctl button.on{background:var(--accent);color:#141414;font-weight:700}
+.seg-ctl button:hover:not(.on){color:var(--accent)}
+.spacer{flex:1}
+.btn{background:var(--panel2);color:var(--text);border:1px solid var(--border);
+  padding:6px 13px;font:inherit;cursor:pointer;border-radius:3px}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.blurb{color:var(--muted);font-size:11.5px;margin-top:7px}
+
+/* ---- kpis ---- */
+#kpis{display:flex;gap:1px;background:var(--border);border-bottom:1px solid var(--border)}
+.kpi{flex:1;background:var(--panel);padding:9px 14px;display:flex;flex-direction:column;gap:2px}
+.kpi.big{background:var(--panel2)}
+.kl{color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.07em}
+.kv{font-size:19px;font-weight:700}
+.kpi.big .kv{font-size:25px}
+.pos{color:var(--pos)} .neg{color:var(--neg)}
+
+/* ---- layout ---- */
+main{display:grid;grid-template-columns:340px 1fr;gap:0;align-items:start}
+#inputs{border-right:1px solid var(--border);padding:0 0 60px;
+  position:sticky;top:0;max-height:100vh;overflow-y:auto}
+#out{padding:16px;display:flex;flex-direction:column;gap:14px}
+
+/* ---- input groups ---- */
+.grp{border-bottom:1px solid var(--border)}
+.grp>summary{cursor:pointer;padding:9px 14px;background:var(--panel);
+  color:var(--accent);font-weight:700;font-size:11.5px;letter-spacing:.05em;
+  text-transform:uppercase;list-style:none;user-select:none}
+.grp>summary::-webkit-details-marker{display:none}
+.grp>summary::before{content:'+ ';color:var(--muted)}
+.grp[open]>summary::before{content:'- '}
+.gnote{margin:0;padding:8px 14px 2px;color:var(--muted);font-size:11px;font-style:italic}
+.fields{padding:6px 14px 12px}
+.fr{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:3.5px 0;min-height:26px}
+.fr.dim{opacity:.35;pointer-events:none}
+.fr.live .lb{color:var(--text)}
+.lb{color:var(--muted);font-size:11.5px;flex:1}
+.ib{display:flex;align-items:center;gap:5px}
+.ib input{width:88px;background:var(--panel2);border:1px solid var(--border);
+  color:var(--text);font:inherit;padding:3px 6px;text-align:right;border-radius:2px}
+.ib input:focus{outline:none;border-color:var(--accent)}
+.ib em{color:var(--muted);font-style:normal;font-size:10px;width:56px}
+.fr.bool{cursor:pointer}
+.fr.bool input{accent-color:var(--accent);width:14px;height:14px;margin:0 6px 0 0}
+.fr.bool .lb{order:2}
+.unver{display:inline-block;width:5px;height:5px;border-radius:50%;
+  background:var(--accent);margin-left:5px;vertical-align:middle;opacity:.85}
+.q{display:inline-block;width:12px;height:12px;line-height:12px;text-align:center;
+  border:1px solid var(--border);border-radius:50%;color:var(--muted);
+  font-size:9px;margin-left:5px;cursor:help;vertical-align:middle}
+.q:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ---- cards ---- */
+.card{background:var(--panel);border:1px solid var(--border);padding:13px 15px;border-radius:3px}
+.card h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;
+  color:var(--accent);margin-bottom:10px}
+.sub{color:var(--muted);text-transform:none;letter-spacing:0;font-weight:400;font-size:11px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.row>*{min-width:0}
+
+/* ---- tables ---- */
+.tb{width:100%;border-collapse:collapse;font-size:11.5px}
+.tb th{color:var(--accent);text-align:left;font-weight:700;padding:5px 7px;
+  border-bottom:1px solid var(--border);font-size:10.5px;text-transform:uppercase}
+.tb td{padding:3.5px 7px;border-bottom:1px solid rgba(42,46,53,.5)}
+.tb .n{text-align:right;font-variant-numeric:tabular-nums}
+.tb .ind{padding-left:20px;color:var(--muted)}
+.tb .dimt{color:var(--muted)}
+.tb .ghdr td{font-weight:700;padding-top:8px}
+.tb .ghdr i{display:inline-block;width:8px;height:8px;border-radius:1px;margin-right:7px}
+.tb .tot td{border-top:1px solid var(--border);font-weight:700;padding-top:6px}
+.tb .tot.big td{font-size:14px;color:var(--text)}
+.tb .tot.big.pos td:last-child,.tb .tot.big.pos td{color:var(--pos)}
+.tb .tot.big.neg td{color:var(--neg)}
+.tb em{color:var(--muted);font-style:normal;font-size:10px}
+.hmt th.cnr{color:var(--muted);font-size:10px}
+.hmt th.rh{text-align:right;color:var(--text);font-weight:600;
+  border-bottom:1px solid rgba(42,46,53,.5);font-size:11px;text-transform:none}
+.hm{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.foot{color:var(--muted);font-size:11px;margin:9px 0 0;line-height:1.55}
+.warn{color:var(--neg);font-size:11.5px;margin:8px 0 0}
+
+/* ---- charts ---- */
+.chart{width:100%;height:auto;display:block}
+.chart .gl{stroke:rgba(42,46,53,.55);stroke-width:1}
+.chart .zl{stroke:var(--border);stroke-width:1.4}
+.chart .cn{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 2;opacity:.5}
+.chart .ax{fill:var(--muted);font-size:9.5px;text-anchor:end;font-family:var(--mono)}
+.chart .bl{fill:var(--muted);font-size:9.5px;text-anchor:middle;font-family:var(--mono)}
+.chart .bv{fill:var(--text);font-size:10.5px;text-anchor:middle;font-weight:700;font-family:var(--mono)}
+.chart .bv.neg{fill:var(--neg)}
+.chart .seg{fill:#0b0d0f;font-size:10.5px;text-anchor:middle;font-weight:700;font-family:var(--mono)}
+.tor .tl{fill:var(--text);font-size:10.5px;text-anchor:end;font-family:var(--mono)}
+.tor .tv{fill:var(--muted);font-size:9.5px;font-family:var(--mono)}
+.selrow{display:flex;gap:16px;margin-bottom:9px}
+.selrow label{color:var(--muted);font-size:11px}
+.selrow select{background:var(--panel2);color:var(--text);border:1px solid var(--border);
+  font:inherit;font-size:11px;padding:3px 5px;border-radius:2px}
+.cap{display:flex;flex-direction:column;gap:10px}
+.capbar{position:relative;height:24px;background:var(--panel2);
+  border:1px solid var(--border);border-radius:2px;overflow:hidden}
+.capfill{height:100%;background:linear-gradient(90deg,#2a7d52,#3ddc84);transition:width .2s}
+.capfill.over{background:linear-gradient(90deg,#8c2f2f,#ff5c5c)}
+.capbar span{position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;font-size:11px;font-weight:700}
+
+/* ---- methodology ---- */
+#methodPane{padding:22px 34px;max-width:1000px;line-height:1.72;font-size:12.5px}
+#methodPane h2{font-size:13px;color:var(--accent);text-transform:uppercase;
+  letter-spacing:.09em;margin:28px 0 10px;padding-bottom:5px;border-bottom:1px solid var(--border)}
+#methodPane h2:first-child{margin-top:0}
+#methodPane h4{font-size:12px;color:var(--text);margin:16px 0 5px}
+#methodPane p,#methodPane li{color:#c9cdd4}
+#methodPane ul{padding-left:20px}
+#methodPane code{background:var(--panel2);padding:1.5px 5px;border-radius:2px;
+  color:var(--accent);font-size:11.5px}
+.eq{background:var(--panel);border-left:2px solid var(--accent);
+  padding:10px 14px;margin:10px 0;color:var(--text);font-size:11.5px;white-space:pre-wrap}
+.flag{background:rgba(255,159,28,.09);border:1px solid rgba(255,159,28,.3);
+  padding:10px 13px;border-radius:3px;margin:12px 0;font-size:11.5px}
+
+/* ---- misc ---- */
+#tip{display:none;position:absolute;z-index:100;max-width:330px;background:#1c2128;
+  border:1px solid var(--accent);padding:8px 11px;font-size:11px;color:var(--text);
+  border-radius:3px;box-shadow:0 6px 22px rgba(0,0,0,.6);pointer-events:none}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);
+  background:var(--accent);color:#141414;padding:9px 20px;border-radius:3px;
+  font-weight:700;transition:transform .25s;z-index:200}
+#toast.show{transform:translateX(-50%) translateY(0)}
+@media print{
+  header,#inputs,.btn,.seg-ctl{display:none!important}
+  main{grid-template-columns:1fr}
+  body{background:#fff;color:#000}
+  .card{border-color:#ccc;background:#fff;break-inside:avoid}
+}
+@media(max-width:1100px){
+  main{grid-template-columns:1fr}
+  #inputs{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--border)}
+  .row{grid-template-columns:1fr}
+  #kpis{flex-wrap:wrap}.kpi{min-width:150px}
+}
+</style></head><body>
+
+<header>
+  <div class="hrow">
+    <h1>Coal Arb &amp; Storage</h1>
+    <div class="seg-ctl">
+      <button data-preset="india">India / Paradip</button>
+      <button data-preset="pakistan">Pakistan / Port Qasim</button>
+    </div>
+    <div class="seg-ctl">
+      <button data-view="trader">Trader P&amp;L</button>
+      <button data-view="operator">Facility P&amp;L</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="seg-ctl">
+      <button data-tab="model" class="on">Model</button>
+      <button data-tab="method">Methodology</button>
+    </div>
+    <button class="btn" id="shareBtn">Share scenario</button>
+    <button class="btn" id="printBtn">Print</button>
+    <button class="btn" id="resetBtn">Reset</button>
+  </div>
+  <div class="blurb" id="presetBlurb"></div>
+</header>
+
+<div id="modelPane">
+  <div id="kpis"></div>
+  <main>
+    <div id="inputs"></div>
+    <div id="out"></div>
+  </main>
+</div>
+
+<div id="methodPane" style="display:none">
+<!--METHODOLOGY-->
+</div>
+
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script>
+/*<!--INJECT:params.js-->*/
+</script>
+<script>
+/*<!--INJECT:engine.js-->*/
+</script>
+<script>
+/*<!--INJECT:ui.js-->*/
+</script>
+<script>
+/*<!--INJECT:charts.js-->*/
+</script>
+</body></html>

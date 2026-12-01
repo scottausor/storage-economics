@@ -1,0 +1,1661 @@
+<!DOCTYPE html>
+<html lang="en"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Coal Arb &amp; Storage Model</title>
+<style>
+:root{
+  --bg:#0b0d0f; --panel:#101317; --panel2:#14181d; --border:#2a2e35;
+  --text:#e8e8e0; --muted:#8a8f98; --accent:#ff9f1c;
+  --pos:#3ddc84; --neg:#ff5c5c;
+  --mono:'Consolas','SF Mono','Menlo','Courier New',monospace;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);
+  font-family:var(--mono);font-size:12.5px;line-height:1.5}
+h1,h2,h3{font-weight:600;margin:0}
+a{color:var(--accent)}
+
+/* ---- header ---- */
+header{position:sticky;top:0;z-index:40;background:var(--panel);
+  border-bottom:1px solid var(--border);padding:10px 16px}
+.hrow{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+h1{font-size:14px;letter-spacing:.14em;color:var(--accent);text-transform:uppercase}
+.seg-ctl{display:flex;border:1px solid var(--border);border-radius:3px;overflow:hidden}
+.seg-ctl button{background:var(--panel2);color:var(--muted);border:0;
+  padding:6px 13px;font:inherit;cursor:pointer;border-right:1px solid var(--border)}
+.seg-ctl button:last-child{border-right:0}
+.seg-ctl button.on{background:var(--accent);color:#141414;font-weight:700}
+.seg-ctl button:hover:not(.on){color:var(--accent)}
+.spacer{flex:1}
+.btn{background:var(--panel2);color:var(--text);border:1px solid var(--border);
+  padding:6px 13px;font:inherit;cursor:pointer;border-radius:3px}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.blurb{color:var(--muted);font-size:11.5px;margin-top:7px}
+
+/* ---- kpis ---- */
+#kpis{display:flex;gap:1px;background:var(--border);border-bottom:1px solid var(--border)}
+.kpi{flex:1;background:var(--panel);padding:9px 14px;display:flex;flex-direction:column;gap:2px}
+.kpi.big{background:var(--panel2)}
+.kl{color:var(--muted);font-size:10.5px;text-transform:uppercase;letter-spacing:.07em}
+.kv{font-size:19px;font-weight:700}
+.kpi.big .kv{font-size:25px}
+.pos{color:var(--pos)} .neg{color:var(--neg)}
+
+/* ---- layout ---- */
+main{display:grid;grid-template-columns:340px 1fr;gap:0;align-items:start}
+#inputs{border-right:1px solid var(--border);padding:0 0 60px;
+  position:sticky;top:0;max-height:100vh;overflow-y:auto}
+#out{padding:16px;display:flex;flex-direction:column;gap:14px}
+
+/* ---- input groups ---- */
+.grp{border-bottom:1px solid var(--border)}
+.grp>summary{cursor:pointer;padding:9px 14px;background:var(--panel);
+  color:var(--accent);font-weight:700;font-size:11.5px;letter-spacing:.05em;
+  text-transform:uppercase;list-style:none;user-select:none}
+.grp>summary::-webkit-details-marker{display:none}
+.grp>summary::before{content:'+ ';color:var(--muted)}
+.grp[open]>summary::before{content:'- '}
+.gnote{margin:0;padding:8px 14px 2px;color:var(--muted);font-size:11px;font-style:italic}
+.fields{padding:6px 14px 12px}
+.fr{display:flex;align-items:center;justify-content:space-between;gap:8px;
+  padding:3.5px 0;min-height:26px}
+.fr.dim{opacity:.35;pointer-events:none}
+.fr.live .lb{color:var(--text)}
+.lb{color:var(--muted);font-size:11.5px;flex:1}
+.ib{display:flex;align-items:center;gap:5px}
+.ib input{width:88px;background:var(--panel2);border:1px solid var(--border);
+  color:var(--text);font:inherit;padding:3px 6px;text-align:right;border-radius:2px}
+.ib input:focus{outline:none;border-color:var(--accent)}
+.ib em{color:var(--muted);font-style:normal;font-size:10px;width:56px}
+.fr.bool{cursor:pointer}
+.fr.bool input{accent-color:var(--accent);width:14px;height:14px;margin:0 6px 0 0}
+.fr.bool .lb{order:2}
+.unver{display:inline-block;width:5px;height:5px;border-radius:50%;
+  background:var(--accent);margin-left:5px;vertical-align:middle;opacity:.85}
+.q{display:inline-block;width:12px;height:12px;line-height:12px;text-align:center;
+  border:1px solid var(--border);border-radius:50%;color:var(--muted);
+  font-size:9px;margin-left:5px;cursor:help;vertical-align:middle}
+.q:hover{border-color:var(--accent);color:var(--accent)}
+
+/* ---- cards ---- */
+.card{background:var(--panel);border:1px solid var(--border);padding:13px 15px;border-radius:3px}
+.card h3{font-size:11.5px;text-transform:uppercase;letter-spacing:.07em;
+  color:var(--accent);margin-bottom:10px}
+.sub{color:var(--muted);text-transform:none;letter-spacing:0;font-weight:400;font-size:11px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.row>*{min-width:0}
+
+/* ---- tables ---- */
+.tb{width:100%;border-collapse:collapse;font-size:11.5px}
+.tb th{color:var(--accent);text-align:left;font-weight:700;padding:5px 7px;
+  border-bottom:1px solid var(--border);font-size:10.5px;text-transform:uppercase}
+.tb td{padding:3.5px 7px;border-bottom:1px solid rgba(42,46,53,.5)}
+.tb .n{text-align:right;font-variant-numeric:tabular-nums}
+.tb .ind{padding-left:20px;color:var(--muted)}
+.tb .dimt{color:var(--muted)}
+.tb .ghdr td{font-weight:700;padding-top:8px}
+.tb .ghdr i{display:inline-block;width:8px;height:8px;border-radius:1px;margin-right:7px}
+.tb .tot td{border-top:1px solid var(--border);font-weight:700;padding-top:6px}
+.tb .tot.big td{font-size:14px;color:var(--text)}
+.tb .tot.big.pos td:last-child,.tb .tot.big.pos td{color:var(--pos)}
+.tb .tot.big.neg td{color:var(--neg)}
+.tb em{color:var(--muted);font-style:normal;font-size:10px}
+.hmt th.cnr{color:var(--muted);font-size:10px}
+.hmt th.rh{text-align:right;color:var(--text);font-weight:600;
+  border-bottom:1px solid rgba(42,46,53,.5);font-size:11px;text-transform:none}
+.hm{text-align:right;font-variant-numeric:tabular-nums;font-weight:600}
+.foot{color:var(--muted);font-size:11px;margin:9px 0 0;line-height:1.55}
+.warn{color:var(--neg);font-size:11.5px;margin:8px 0 0}
+
+/* ---- charts ---- */
+.chart{width:100%;height:auto;display:block}
+.chart .gl{stroke:rgba(42,46,53,.55);stroke-width:1}
+.chart .zl{stroke:var(--border);stroke-width:1.4}
+.chart .cn{stroke:var(--muted);stroke-width:1;stroke-dasharray:2 2;opacity:.5}
+.chart .ax{fill:var(--muted);font-size:9.5px;text-anchor:end;font-family:var(--mono)}
+.chart .bl{fill:var(--muted);font-size:9.5px;text-anchor:middle;font-family:var(--mono)}
+.chart .bv{fill:var(--text);font-size:10.5px;text-anchor:middle;font-weight:700;font-family:var(--mono)}
+.chart .bv.neg{fill:var(--neg)}
+.chart .seg{fill:#0b0d0f;font-size:10.5px;text-anchor:middle;font-weight:700;font-family:var(--mono)}
+.tor .tl{fill:var(--text);font-size:10.5px;text-anchor:end;font-family:var(--mono)}
+.tor .tv{fill:var(--muted);font-size:9.5px;font-family:var(--mono)}
+.selrow{display:flex;gap:16px;margin-bottom:9px}
+.selrow label{color:var(--muted);font-size:11px}
+.selrow select{background:var(--panel2);color:var(--text);border:1px solid var(--border);
+  font:inherit;font-size:11px;padding:3px 5px;border-radius:2px}
+.cap{display:flex;flex-direction:column;gap:10px}
+.capbar{position:relative;height:24px;background:var(--panel2);
+  border:1px solid var(--border);border-radius:2px;overflow:hidden}
+.capfill{height:100%;background:linear-gradient(90deg,#2a7d52,#3ddc84);transition:width .2s}
+.capfill.over{background:linear-gradient(90deg,#8c2f2f,#ff5c5c)}
+.capbar span{position:absolute;inset:0;display:flex;align-items:center;
+  justify-content:center;font-size:11px;font-weight:700}
+
+/* ---- methodology ---- */
+#methodPane{padding:22px 34px;max-width:1000px;line-height:1.72;font-size:12.5px}
+#methodPane h2{font-size:13px;color:var(--accent);text-transform:uppercase;
+  letter-spacing:.09em;margin:28px 0 10px;padding-bottom:5px;border-bottom:1px solid var(--border)}
+#methodPane h2:first-child{margin-top:0}
+#methodPane h4{font-size:12px;color:var(--text);margin:16px 0 5px}
+#methodPane p,#methodPane li{color:#c9cdd4}
+#methodPane ul{padding-left:20px}
+#methodPane code{background:var(--panel2);padding:1.5px 5px;border-radius:2px;
+  color:var(--accent);font-size:11.5px}
+.eq{background:var(--panel);border-left:2px solid var(--accent);
+  padding:10px 14px;margin:10px 0;color:var(--text);font-size:11.5px;white-space:pre-wrap}
+.flag{background:rgba(255,159,28,.09);border:1px solid rgba(255,159,28,.3);
+  padding:10px 13px;border-radius:3px;margin:12px 0;font-size:11.5px}
+
+/* ---- misc ---- */
+#tip{display:none;position:absolute;z-index:100;max-width:330px;background:#1c2128;
+  border:1px solid var(--accent);padding:8px 11px;font-size:11px;color:var(--text);
+  border-radius:3px;box-shadow:0 6px 22px rgba(0,0,0,.6);pointer-events:none}
+#toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%) translateY(80px);
+  background:var(--accent);color:#141414;padding:9px 20px;border-radius:3px;
+  font-weight:700;transition:transform .25s;z-index:200}
+#toast.show{transform:translateX(-50%) translateY(0)}
+@media print{
+  header,#inputs,.btn,.seg-ctl{display:none!important}
+  main{grid-template-columns:1fr}
+  body{background:#fff;color:#000}
+  .card{border-color:#ccc;background:#fff;break-inside:avoid}
+}
+@media(max-width:1100px){
+  main{grid-template-columns:1fr}
+  #inputs{position:static;max-height:none;border-right:0;border-bottom:1px solid var(--border)}
+  .row{grid-template-columns:1fr}
+  #kpis{flex-wrap:wrap}.kpi{min-width:150px}
+}
+</style></head><body>
+
+<header>
+  <div class="hrow">
+    <h1>Coal Arb &amp; Storage</h1>
+    <div class="seg-ctl">
+      <button data-preset="india">India / Paradip</button>
+      <button data-preset="pakistan">Pakistan / Port Qasim</button>
+    </div>
+    <div class="seg-ctl">
+      <button data-view="trader">Trader P&amp;L</button>
+      <button data-view="operator">Facility P&amp;L</button>
+    </div>
+    <div class="spacer"></div>
+    <div class="seg-ctl">
+      <button data-tab="model" class="on">Model</button>
+      <button data-tab="method">Methodology</button>
+    </div>
+    <button class="btn" id="shareBtn">Share scenario</button>
+    <button class="btn" id="printBtn">Print</button>
+    <button class="btn" id="resetBtn">Reset</button>
+  </div>
+  <div class="blurb" id="presetBlurb"></div>
+</header>
+
+<div id="modelPane">
+  <div id="kpis"></div>
+  <main>
+    <div id="inputs"></div>
+    <div id="out"></div>
+  </main>
+</div>
+
+<div id="methodPane" style="display:none">
+<h2>1. What this model answers</h2>
+<p>The visible arbitrage &mdash; ex-stock Paradip minus landed CFR &mdash; is a
+<em>gross</em> spread. It is not margin. Between the ship's rail and the
+buyer's truck sits a stack of duty, handling, carry, shrinkage and currency
+cost that is largely invisible in the screen prices. This model makes that
+stack explicit and asks a single question: <b>what is left per tonne?</b></p>
+
+<p>It runs two businesses off one cost stack:</p>
+<ul>
+<li><b>Trader P&amp;L</b> &mdash; you buy FOB, carry the freight, the flat price,
+the FX and the dwell, and sell ex-stock. Margin is the residual.</li>
+<li><b>Facility P&amp;L</b> &mdash; you own the yard and charge for handling and
+storage. Nearly all the trader's cost lines are your revenue lines, and you
+carry almost no price risk.</li>
+</ul>
+
+<div class="flag"><b>Convention.</b> Every input marked with an amber dot
+(<span class="unver"></span>) is an <b>unverified placeholder</b>, following the
+<code>verified: false</code> convention already used in
+<code>commodex/config/specs.yaml</code>. Port tariffs, plot rents and loss
+factors are commercially negotiated and site-specific. Replace them with your
+own quotes before you trust any number on this page.</div>
+
+<h2>2. Unit convention</h2>
+<p>The base unit is <b>one tonne of bill-of-lading quantity</b> &mdash; one tonne
+loaded at Richards Bay. Every cost is expressed per B/L tonne. Revenue is
+scaled <em>down</em> by the cumulative yield, because you sell fewer tonnes than
+you bought.</p>
+<div class="eq">yield = (1 - transit) x (1 - discharge) x (1 - stockpile) x (1 - reclaim)
+revenue per B/L tonne = ex-stock price / FX x CV factor x yield</div>
+<p>This is the most common modelling error in physical coal: netting losses off
+tonnage <em>and</em> off price, or forgetting them entirely. Handling it once, in
+one place, means the loss assumptions can be stress-tested without
+double-counting.</p>
+
+<h2>3. The landed cost chain</h2>
+<div class="eq">CFR   = FOB + freight            (or entered directly)
+CIF   = CFR + marine insurance
+AV    = CIF                     (Indian assessable value; landing charges withdrawn 2017)
+duty  = AV x (BCD + AIDC) + BCD x SWS + AV x other levies
+GST   = (AV + duty) x GST rate</div>
+
+<h4>Why GST is a financing cost, not a P&amp;L cost</h4>
+<p>India moved coal from 5% GST + &#8377;400/t compensation cess to a flat
+<b>18% GST from September 2025</b>, and in doing so removed the inverted duty
+structure that had been trapping input credits. For a registered trader selling
+domestically, that 18% is now fully creditable &mdash; it is recovered against
+output GST rather than expensed.</p>
+<p>So it does not appear in the margin. What <em>does</em> appear is the cost of
+funding roughly $23/t of tax from the day it is paid at customs to the day the
+credit is realised. At 9.5% over ~86 days that is about $0.53/t. Switch
+<code>GST recoverable</code> off and the same $23/t lands in the P&amp;L in full,
+which is what happens to an unregistered buyer or a trader stuck in a
+persistent refund position.</p>
+<div class="flag">The abolition of the &#8377;400/t cess is worth roughly
+<b>$4.2/t</b> to import economics. Any model, spreadsheet or broker running on
+pre-September-2025 assumptions is understating the import arb by about that
+much. Verify the current effective BCD and AIDC against the live CBIC
+notification for HS&nbsp;27011920 &mdash; the 10% figure quoted by most tariff
+lookup sites is the schedule rate, not the effective notified rate.</div>
+
+<h2>4. Cost of storage &mdash; the rationale</h2>
+<p>Storage cost is not a single number to be looked up. It decomposes into six
+independent drivers, only one of which is the rent.</p>
+
+<h4>4.1 Ground rent is derived, not quoted</h4>
+<p>A plot is leased by area; coal is sold by weight. The bridge between them is
+how many tonnes actually sit on a square metre, and that is not
+density&nbsp;&times;&nbsp;height &mdash; a stockpile is not a cuboid and a yard is
+not all stockpile.</p>
+<div class="eq">tonnes per m&sup2; = bulk density x stack height x pile shape factor x yard utilisation
+rent per tonne     = plot rent / tonnes per m&sup2; x dwell months / FX</div>
+<ul>
+<li><b>Bulk density</b> &mdash; RB bituminous, uncompacted: 0.80&ndash;0.90 t/m&sup3;.</li>
+<li><b>Stack height</b> &mdash; capped by equipment reach and, more bindingly, by
+self-heating risk. 6&ndash;10 m is the normal port range.</li>
+<li><b>Pile shape factor</b> &mdash; at a ~38&deg; angle of repose a trapezoidal
+windrow fills only 0.65&ndash;0.75 of its bounding box; a conical pile about 0.5.
+Ignoring this overstates capacity by a third.</li>
+<li><b>Yard utilisation</b> &mdash; aisles, haul roads, drainage, and separation
+between parcels of different grades or owners. 0.6&ndash;0.75 of gross leased area.</li>
+</ul>
+<p>The four multiply. At 0.85&nbsp;&times;&nbsp;7&nbsp;&times;&nbsp;0.70&nbsp;&times;&nbsp;0.65
+you get 2.71&nbsp;t/m&sup2; &mdash; against a naive 5.95&nbsp;t/m&sup2; from density
+&times; height alone. <b>The naive figure understates rent per tonne by 55%</b>,
+and overstates yard capacity by the same factor, which is the error that sinks
+storage business cases.</p>
+
+<h4>4.2 Cost of carry usually dominates</h4>
+<p>Carry runs on the whole cash conversion cycle, not just the days in the pile:</p>
+<div class="eq">cash days = voyage + clearance + dwell + buyer credit - supplier credit
+carry     = (CIF + duty + port costs) x rate x cash days / 365</div>
+<p>On the India base case that is 89 days on ~$139/t of employed capital &mdash;
+around <b>$3.2/t</b>, roughly five times the ground rent. This is why storage
+economics track the policy rate far more closely than they track land prices,
+and why the same physical facility is a different business in Karachi (KIBOR
+plus spread) than in Paradip.</p>
+
+<h4>4.3 Quantity loss</h4>
+<p>Four stages, each a percentage of what survived the last: transit (B/L versus
+draft survey), discharge and conveying, stockpile (wind, dust, rain runoff,
+compaction into the pad, plain invisible loss), and reclaim. Stockpile loss is
+expressed <b>per month</b> because it scales with dwell; the others do not.</p>
+
+<h4>4.4 Quality degradation</h4>
+<p>Coal oxidises. Calorific value decays at roughly 0.3&ndash;0.8% per month for
+bituminous coal in an open tropical stockpile, faster through monsoon. Because
+coal is priced on energy, that is a direct price haircut, applied pro-rata
+against the CV basis of the quote.</p>
+<div class="flag"><b>Grade discipline.</b> RB3 is nominally 4,800 kcal/kg NAR.
+If the Paradip assessment you are marking against is a 5,000 NAR grade, a
+straight price comparison overstates your realisation by about 4% &mdash;
+some $5.5/t, which is more than the entire visible arb. The CV normalisation
+block exists to stop exactly that.</div>
+
+<h4>4.5 Insurance, rehandling, stockpile opex</h4>
+<p>Stock insurance runs on value and dwell. Rehandling is triggered when dwell
+exceeds the turn interval &mdash; piles held beyond about 60 days generally need
+turning to manage self-heating. Stockpile opex covers dozing, compaction, dust
+suppression (materially tighter under current Indian port environmental norms),
+drainage and security.</p>
+
+<h4>4.6 What it adds up to</h4>
+<p>On the India base case, holding a tonne for 45 days costs roughly
+<b>$6/t all-in</b>, of which ground rent is about $0.68. Anyone quoting a
+storage cost as "the plot rent" is understating it by an order of magnitude.</p>
+
+<h2>5. Discharge, port and clearance</h2>
+<p>Charged on <em>discharged</em> tonnes, not B/L tonnes. Stevedoring and grab
+discharge, port dues and wharfage, berth-to-yard haulage, draft survey and
+sampling, and CHA clearance. Every one is commercially negotiated; the defaults
+here are placeholders.</p>
+<p>Demurrage is modelled as an <b>expected value</b> rather than a point estimate,
+because it is a probabilistic cost that shows up on a minority of cargoes:</p>
+<div class="eq">demurrage per tonne = rate/day x expected days x probability / cargo size</div>
+<p>Booking it at zero because "we usually don't pay it" is how a $0.30/t cost
+becomes an unbudgeted surprise on the cargo that waits nine days at anchorage.</p>
+
+<h2>6. FX</h2>
+<p>You pay USD and receive local currency, with 60&ndash;120 days in between.
+Hedging that receivable is not free. Because INR carries a forward premium
+against USD, selling INR forward converts at a <em>worse</em> rate than spot:</p>
+<div class="eq">forward = spot x (1 + premium x tenor / 365)
+hedge cost = revenue/spot - revenue/forward</div>
+<p>At a 2.4% annual premium over 90 days that is about $0.81/t &mdash; roughly 8%
+of the gross spread, for INR. For PKR, where the forward premium runs into
+double digits, hedging the full tenor can cost several dollars a tonne, which is
+why Pakistani importers frequently run the exposure unhedged and take the
+volatility instead. The model prices both; it does not tell you which is wise.</p>
+
+<h2>7. Facility economics</h2>
+<p>The operator view inverts the stack. Revenue is the tariff card &mdash;
+handling in, storage beyond the free period, handling out, ancillaries. Cost is
+annual opex plus a <b>capital charge computed as an annuity</b>:</p>
+<div class="eq">CRF = wacc x (1+wacc)^life / ((1+wacc)^life - 1)
+capital charge = capex x CRF</div>
+<p>An annuity is used rather than straight-line depreciation because it recovers
+both the capital and the required return on it in one level figure, which is the
+number a tariff has to beat for the project to be worth building.</p>
+
+<h4>Capacity is not a free variable</h4>
+<p>Throughput and dwell are linked through the same physical constants as the
+rent calculation:</p>
+<div class="eq">static capacity   = yard area x tonnes per m&sup2;
+max throughput    = static capacity x 365 / dwell days</div>
+<p>At fixed area, halving dwell doubles saleable throughput. For a storage
+business this is the dominant lever &mdash; more so than tariff &mdash; and the
+model flags any throughput assumption the yard cannot physically turn.</p>
+
+<h2>8. If you own both</h2>
+<p>When the trader and the yard are the same group, the storage lines the trader
+pays are an internal transfer. What the group actually gives up is the yard's
+<b>incremental</b> cost of serving that tonne, not its fully-loaded cost &mdash;
+the fixed base is already being carried by third-party throughput. Charging
+fully-loaded cost to an own-account tonne would make self-storage look worse
+than renting, which is the wrong answer.</p>
+<p>The exception is a full yard. Once utilisation hits 100%, an own-account tonne
+displaces a paying one, and the correct charge becomes the lost EBIT. The model
+switches to that basis automatically.</p>
+
+<h2>9. Known limitations</h2>
+<ul>
+<li><b>Deterministic.</b> Single point estimates, no distributions. The tornado
+and two-way grids are the substitute for a Monte Carlo, which this does not do.</li>
+<li><b>One cargo, one sale.</b> No blending across parcels, no partial
+liftings on different dates, no inventory layering or weighted-average costing.</li>
+<li><b>No price path.</b> Ex-stock is assumed flat over the dwell. In reality
+holding stock is a long flat-price position and the dwell decision is itself a
+market view &mdash; the model prices the <em>cost</em> of that position, not its
+expected payoff.</li>
+<li><b>Tax treatment simplified.</b> No corporate income tax, transfer pricing,
+or customs valuation disputes. Advance income tax is modelled as recoverable
+with a lag; in practice recovery can be considerably slower.</li>
+<li><b>Freight is an input.</b> No voyage calculation, bunker exposure, port
+rotation, or laytime modelling behind the $/t number.</li>
+<li><b>Duty rates need verification.</b> BCD, AIDC and SWS defaults are
+placeholders. Confirm against the live CBIC notification before relying on them.</li>
+</ul>
+
+<h2>10. How to use it</h2>
+<ol>
+<li>Set the jurisdiction preset, then enter today's <b>FOB</b>, <b>freight</b> and
+<b>ex-stock</b> &mdash; the three that move daily.</li>
+<li>Check the <b>GST-inclusive</b> toggle against your price source. Getting this
+wrong is worth double digits per tonne.</li>
+<li>Replace every amber-dotted default with your own negotiated numbers. Until
+you do, the absolute margin is indicative and only the <em>sensitivities</em> are
+trustworthy.</li>
+<li>Read the breakeven table before the margin. "What ex-stock price do I need"
+is a more useful question than "what is my margin today", because it tells you
+where your bid has to be.</li>
+<li>Use <b>Share scenario</b> to send a colleague the exact case &mdash; the full
+input set is encoded in the URL, so nothing is lost in translation.</li>
+</ol>
+
+</div>
+
+<div id="tip"></div>
+<div id="toast"></div>
+
+<script>
+
+/* ============================================================================
+   PARAMETER SCHEMA + JURISDICTION PRESETS
+   `v: false` on a field means the default is an UNVERIFIED placeholder --
+   the same convention as commodex/config/specs.yaml. The UI marks these
+   with an amber dot so an unchecked assumption can never masquerade as fact.
+   ========================================================================= */
+
+const SCHEMA = [
+  {
+    id: 'market', title: 'Market inputs', open: true,
+    note: 'The three you re-enter every time, plus the sale leg.',
+    fields: [
+      { k: 'fob', label: 'FOB Richards Bay', unit: '$/t', step: 0.25, v: true, live: true,
+        help: 'RB3 FOB. Grade is 4,800 kcal/kg NAR by convention.' },
+      { k: 'freight', label: 'Ocean freight', unit: '$/t', step: 0.25, v: true, live: true,
+        dimWhen: 'useCfrOverride',
+        help: 'Panamax Richards Bay to discharge port, incl. bunkers.' },
+      { k: 'useCfrOverride', label: 'Override CFR directly', type: 'bool', v: true, live: true,
+        help: 'Off = CFR is derived as FOB + freight. On = enter a quoted CFR and the freight box becomes display-only.' },
+      { k: 'cfrOverride', label: 'CFR (quoted)', unit: '$/t', step: 0.25, v: true, live: true,
+        dependsOn: 'useCfrOverride' },
+      { k: 'exStockLocal', label: 'Ex-stock price', unit: 'local/t', step: 25, v: true, live: true,
+        help: 'Portside ex-stockyard quote in local currency.' },
+      { k: 'exStockGstInclusive', label: 'Ex-stock quote includes GST', type: 'bool', v: false,
+        help: 'Indian portside basic quotes are normally GST-EXTRA. If your source is tax-paid, switch this on: it divides the quote by (1+GST) and will move the margin by double digits.' },
+      { k: 'fx', label: 'FX spot (local per USD)', unit: '', step: 0.05, v: true, live: true },
+      { k: 'cargoSizeT', label: 'Cargo size', unit: 't', step: 1000, v: true },
+    ],
+  },
+  {
+    id: 'quality', title: 'Quality & calorific normalisation', open: false,
+    note: 'Guards against comparing a 4,800 NAR purchase to a 5,000 NAR quote.',
+    fields: [
+      { k: 'cvNormalise', label: 'Normalise price for CV', type: 'bool', v: true },
+      { k: 'cvFob', label: 'CV purchased', unit: 'kcal/kg NAR', step: 50, v: true,
+        dependsOn: 'cvNormalise' },
+      { k: 'cvBasis', label: 'CV the ex-stock quote refers to', unit: 'kcal/kg NAR', step: 50, v: false,
+        dependsOn: 'cvNormalise',
+        help: 'If the Paradip assessment is for a different grade than RB3, set it here. Pro-rata adjustment.' },
+      { k: 'cvDegradPctPerMonth', label: 'CV loss from oxidation', unit: '%/month', step: 0.05, v: false,
+        dependsOn: 'cvNormalise',
+        help: 'Bituminous coal in a tropical open stockpile. Higher through monsoon. 0.3-0.8%/mo is the usual band.' },
+    ],
+  },
+  {
+    id: 'tax', title: 'Import duties & taxes', open: false,
+    note: 'India abolished the Rs400/t compensation cess in Sept 2025 and moved coal to 18% GST with ITC unblocked.',
+    fields: [
+      { k: 'bcdPct', label: 'Basic customs duty', unit: '% of CIF', step: 0.25, v: false,
+        help: 'Effective notified rate, not the 10% tariff rate. Verify against the current CBIC notification for HS 27011920.' },
+      { k: 'aidcPct', label: 'AIDC / dev. cess', unit: '% of CIF', step: 0.25, v: false },
+      { k: 'swsPctOfBcd', label: 'Social welfare surcharge', unit: '% of BCD', step: 1, v: false },
+      { k: 'otherLeviesPct', label: 'Other levies', unit: '% of CIF', step: 0.25, v: false,
+        help: 'Additional customs duty, port-state levies, entry tax where applicable.' },
+      { k: 'gstPct', label: 'GST / sales tax', unit: '%', step: 1, v: true,
+        help: 'India: 18% since Sept 2025 (was 5% + Rs400/t cess). Pakistan: 18% sales tax.' },
+      { k: 'gstCreditable', label: 'GST recoverable as input credit', type: 'bool', v: true,
+        help: 'On = GST is working capital only, financed for the refund lag. Off = it is a straight P&L cost, roughly $23/t here.' },
+      { k: 'advanceTaxPct', label: 'Advance / withholding income tax', unit: '%', step: 0.5, v: false,
+        help: 'Pakistan levies advance income tax at import. Adjustable against final liability but a large cash drag.' },
+      { k: 'advanceTaxRecoverable', label: 'Advance tax recoverable', type: 'bool', v: true },
+      { k: 'taxRefundLagDays', label: 'Tax credit realisation lag', unit: 'days', step: 5, v: false },
+      { k: 'marineInsPct', label: 'Marine cargo insurance', unit: '% of CFR', step: 0.01, v: false },
+    ],
+  },
+  {
+    id: 'port', title: 'Discharge, port & clearance', open: false,
+    note: 'Charged on discharged tonnes. Commercially negotiated -- replace every default here with your own quotes.',
+    fields: [
+      { k: 'stevedoring', label: 'Stevedoring / grab discharge', unit: '$/t', step: 0.1, v: false },
+      { k: 'portDuesWharfage', label: 'Port dues & wharfage', unit: '$/t', step: 0.1, v: false },
+      { k: 'berthToYard', label: 'Berth to stockyard haulage', unit: '$/t', step: 0.1, v: false },
+      { k: 'surveySampling', label: 'Draft survey & sampling', unit: '$/t', step: 0.05, v: false },
+      { k: 'chaClearance', label: 'CHA / customs clearance', unit: '$/t', step: 0.05, v: false },
+      { k: 'demurrageRatePerDay', label: 'Demurrage rate', unit: '$/day', step: 500, v: false },
+      { k: 'demurrageExpectedDays', label: 'Expected demurrage', unit: 'days', step: 0.5, v: false },
+      { k: 'demurrageProbPct', label: 'Probability of demurrage', unit: '%', step: 5, v: false,
+        help: 'Modelled as expected value: rate x days x probability / cargo size.' },
+    ],
+  },
+  {
+    id: 'storage', title: 'Storage: physical build-up', open: true,
+    note: 'Ground rent is DERIVED, not guessed: tonnes/m2 = density x height x pile shape x yard utilisation.',
+    fields: [
+      { k: 'dwellDays', label: 'Dwell time in stock', unit: 'days', step: 5, v: true, live: true },
+      { k: 'plotRentLocalPerM2Month', label: 'Plot rent', unit: 'local/m2/month', step: 5, v: false,
+        help: 'Port authority or private yard tariff. The single most site-specific number in the model.' },
+      { k: 'bulkDensity', label: 'Bulk density', unit: 't/m3', step: 0.01, v: false,
+        help: 'RB bituminous, uncompacted stockpile: 0.80-0.90.' },
+      { k: 'stackHeightM', label: 'Stack height', unit: 'm', step: 0.5, v: false,
+        help: 'Limited by equipment reach and spontaneous-combustion risk. 6-10 m typical at ports.' },
+      { k: 'pileShapeFactor', label: 'Pile shape factor', unit: '0-1', step: 0.05, v: false,
+        help: 'A pile is not a cuboid. Trapezoidal windrow at ~38 deg repose fills 0.65-0.75 of its bounding box; conical ~0.5.' },
+      { k: 'yardUtilisation', label: 'Yard utilisation', unit: '0-1', step: 0.05, v: false,
+        help: 'Fraction of gross leased area actually under coal, after aisles, roads, drains and parcel separation.' },
+      { k: 'stockpileOpexPerT', label: 'Stockpile opex', unit: '$/t', step: 0.05, v: false,
+        help: 'Dozing, compaction, dust suppression, security, drainage.' },
+      { k: 'rehandleIntervalDays', label: 'Turn the pile every', unit: 'days', step: 15, v: false,
+        help: 'Spontaneous-combustion management. Set 0 to disable.' },
+      { k: 'rehandleCostPerT', label: 'Cost per turn', unit: '$/t', step: 0.05, v: false,
+        zeroWhen: 'rehandleIntervalDays' },
+      { k: 'stockInsPctPerAnnum', label: 'Stock insurance', unit: '%/yr of value', step: 0.05, v: false },
+    ],
+  },
+  {
+    id: 'losses', title: 'Quantity losses', open: false,
+    note: 'Costs are per B/L tonne; revenue is scaled by the surviving yield. Never netted twice.',
+    fields: [
+      { k: 'transitLossPct', label: 'Transit loss (B/L vs draft survey)', unit: '%', step: 0.05, v: false },
+      { k: 'dischargeLossPct', label: 'Discharge & conveying loss', unit: '%', step: 0.05, v: false },
+      { k: 'stockpileLossPctPerMonth', label: 'Stockpile loss', unit: '%/month', step: 0.05, v: false,
+        help: 'Wind, dust, rain runoff, compaction into the pad, invisible loss.' },
+      { k: 'reclaimLossPct', label: 'Reclaim & loadout loss', unit: '%', step: 0.05, v: false },
+    ],
+  },
+  {
+    id: 'finance', title: 'Financing & cash cycle', open: true,
+    note: 'Carry runs on the whole cash conversion cycle, not just the dwell.',
+    fields: [
+      { k: 'financeRatePct', label: 'Financing rate', unit: '%/yr', step: 0.25, v: false, live: true,
+        help: 'All-in borrowing cost. India: MCLR + spread. Pakistan: KIBOR + spread, materially higher.' },
+      { k: 'voyageDays', label: 'Voyage days', unit: 'days', step: 1, v: false,
+        help: 'Richards Bay to Paradip ~18 d; to Port Qasim ~14 d, at Panamax laden speed.' },
+      { k: 'clearanceDays', label: 'Discharge & clearance', unit: 'days', step: 1, v: false },
+      { k: 'receivableDays', label: 'Buyer credit given', unit: 'days', step: 5, v: false },
+      { k: 'supplierCreditDays', label: 'Supplier credit received', unit: 'days', step: 5, v: false },
+      { k: 'lcCostPctPerAnnum', label: 'LC opening + confirmation', unit: '%/yr', step: 0.25, v: false,
+        help: 'Pakistan LCs generally need confirmation; country risk makes this several times the Indian cost.' },
+      { k: 'lcTenorDays', label: 'LC tenor', unit: 'days', step: 15, v: false },
+    ],
+  },
+  {
+    id: 'fx', title: 'FX', open: false,
+    note: 'You buy in USD and sell in local currency. Hedging is not free.',
+    fields: [
+      { k: 'fxHedged', label: 'Hedge the local-currency receivable', type: 'bool', v: true },
+      { k: 'fwdPremiumAnnualPct', label: 'Forward premium (USD/local)', unit: '%/yr', step: 0.25, v: false,
+        dependsOn: 'fxHedged',
+        help: 'Annualised % by which the forward exceeds spot. Selling local currency forward converts at a worse rate, so this is a real cost. INR ~2-3%/yr; PKR far higher.' },
+      { k: 'fxTenorDays', label: 'Hedge tenor', unit: 'days', step: 15, v: false,
+        dependsOn: 'fxHedged' },
+    ],
+  },
+  {
+    id: 'commercial', title: 'Commercial', open: false, fields: [
+      { k: 'brokeragePerT', label: 'Brokerage / commission', unit: '$/t', step: 0.05, v: false },
+      { k: 'bankChargesPerT', label: 'Bank & documentation', unit: '$/t', step: 0.05, v: false },
+      { k: 'badDebtPctOfRevenue', label: 'Credit loss provision', unit: '% of revenue', step: 0.05, v: false },
+    ],
+  },
+  {
+    id: 'operator', title: 'Facility operator', open: false, view: 'operator',
+    note: 'Tariffs you charge, against the cost of running the yard.',
+    fields: [
+      { k: 'yardAreaM2', label: 'Gross yard area', unit: 'm2', step: 1000, v: true },
+      { k: 'throughputAnnualT', label: 'Annual throughput', unit: 't/yr', step: 50000, v: true, live: true },
+      { k: 'tariffHandlingIn', label: 'Handling-in tariff', unit: '$/t', step: 0.1, v: true, live: true },
+      { k: 'freeStorageDays', label: 'Free storage period', unit: 'days', step: 5, v: true },
+      { k: 'storageRatePerTPerDay', label: 'Storage tariff', unit: '$/t/day', step: 0.005, v: true, live: true },
+      { k: 'tariffHandlingOut', label: 'Handling-out tariff', unit: '$/t', step: 0.1, v: true, live: true },
+      { k: 'tariffAncillary', label: 'Ancillary services', unit: '$/t', step: 0.05, v: true },
+      { k: 'variableCostPerT', label: 'Variable cost', unit: '$/t', step: 0.05, v: false,
+        help: 'Used for the throughput breakeven only.' },
+      { k: 'capexUsd', label: 'Capex', unit: '$', step: 100000, v: false },
+      { k: 'assetLifeYears', label: 'Asset life', unit: 'yrs', step: 1, v: false },
+      { k: 'waccPct', label: 'WACC / target return', unit: '%', step: 0.5, v: false,
+        help: 'Drives the annuity capital charge, which covers depreciation and required return together.' },
+      { k: 'opexLandLeaseAnnual', label: 'Land lease', unit: '$/yr', step: 10000, v: false },
+      { k: 'opexLabourAnnual', label: 'Labour', unit: '$/yr', step: 10000, v: false },
+      { k: 'opexEquipmentAnnual', label: 'Equipment fuel & hire', unit: '$/yr', step: 10000, v: false },
+      { k: 'opexPowerWaterAnnual', label: 'Power & water', unit: '$/yr', step: 10000, v: false },
+      { k: 'opexMaintenanceAnnual', label: 'Maintenance', unit: '$/yr', step: 10000, v: false },
+      { k: 'opexInsuranceSecurityAnnual', label: 'Insurance & security', unit: '$/yr', step: 10000, v: false },
+      { k: 'opexAdminAnnual', label: 'Admin & overhead', unit: '$/yr', step: 10000, v: false },
+      { k: 'integratedIncludesHandling', label: 'Group view: facility also does discharge', type: 'bool', v: true },
+    ],
+  },
+];
+
+/* ---------- presets ------------------------------------------------------ */
+const PRESETS = {
+  india: {
+    label: 'India / Paradip',
+    ccy: 'INR', ccySym: 'Rs',
+    blurb: 'Rs400/t compensation cess abolished Sept 2025; coal GST 18% with input credit unblocked.',
+    p: {
+      fob: 106.5, freight: 22, useCfrOverride: false, cfrOverride: 128.5,
+      exStockLocal: 13200, exStockGstInclusive: false, fx: 95.65, cargoSizeT: 70000,
+      cvNormalise: true, cvFob: 4800, cvBasis: 4800, cvDegradPctPerMonth: 0.4,
+      bcdPct: 1.0, aidcPct: 1.5, swsPctOfBcd: 10, otherLeviesPct: 0,
+      gstPct: 18, gstCreditable: true,
+      advanceTaxPct: 0, advanceTaxRecoverable: true, taxRefundLagDays: 15,
+      marineInsPct: 0.06,
+      stevedoring: 3.5, portDuesWharfage: 2.2, berthToYard: 1.2,
+      surveySampling: 0.35, chaClearance: 0.25,
+      demurrageRatePerDay: 18000, demurrageExpectedDays: 3, demurrageProbPct: 40,
+      dwellDays: 45, plotRentLocalPerM2Month: 120, bulkDensity: 0.85,
+      stackHeightM: 7, pileShapeFactor: 0.70, yardUtilisation: 0.65,
+      stockpileOpexPerT: 1.10, rehandleIntervalDays: 60, rehandleCostPerT: 0.45,
+      stockInsPctPerAnnum: 0.15,
+      transitLossPct: 0.40, dischargeLossPct: 0.30,
+      stockpileLossPctPerMonth: 0.50, reclaimLossPct: 0.25,
+      financeRatePct: 9.5, voyageDays: 18, clearanceDays: 5,
+      receivableDays: 21, supplierCreditDays: 0,
+      lcCostPctPerAnnum: 1.8, lcTenorDays: 90,
+      fxHedged: true, fwdPremiumAnnualPct: 2.4, fxTenorDays: 90,
+      brokeragePerT: 0.30, bankChargesPerT: 0.15, badDebtPctOfRevenue: 0.25,
+      yardAreaM2: 40000, throughputAnnualT: 800000,
+      tariffHandlingIn: 2.20, freeStorageDays: 15, storageRatePerTPerDay: 0.022,
+      tariffHandlingOut: 1.80, tariffAncillary: 0.30, variableCostPerT: 1.20,
+      capexUsd: 6000000, assetLifeYears: 15, waccPct: 13,
+      opexLandLeaseAnnual: 420000, opexLabourAnnual: 380000,
+      opexEquipmentAnnual: 520000, opexPowerWaterAnnual: 180000,
+      opexMaintenanceAnnual: 240000, opexInsuranceSecurityAnnual: 130000,
+      opexAdminAnnual: 220000, integratedIncludesHandling: false,
+    },
+  },
+  pakistan: {
+    label: 'Pakistan / Port Qasim',
+    ccy: 'PKR', ccySym: 'Rs',
+    blurb: 'Economics dominated by financing cost, LC confirmation and PKR forward premium rather than tax. Every number here is a placeholder.',
+    p: {
+      fob: 106.5, freight: 19.5, useCfrOverride: false, cfrOverride: 126,
+      exStockLocal: 39500, exStockGstInclusive: false, fx: 283, cargoSizeT: 60000,
+      cvNormalise: true, cvFob: 4800, cvBasis: 4800, cvDegradPctPerMonth: 0.45,
+      bcdPct: 3.0, aidcPct: 0, swsPctOfBcd: 0, otherLeviesPct: 2.0,
+      gstPct: 18, gstCreditable: true,
+      advanceTaxPct: 5.5, advanceTaxRecoverable: true, taxRefundLagDays: 90,
+      marineInsPct: 0.08,
+      stevedoring: 4.2, portDuesWharfage: 2.8, berthToYard: 1.5,
+      surveySampling: 0.40, chaClearance: 0.35,
+      demurrageRatePerDay: 16000, demurrageExpectedDays: 4, demurrageProbPct: 50,
+      dwellDays: 45, plotRentLocalPerM2Month: 320, bulkDensity: 0.85,
+      stackHeightM: 7, pileShapeFactor: 0.70, yardUtilisation: 0.65,
+      stockpileOpexPerT: 1.20, rehandleIntervalDays: 60, rehandleCostPerT: 0.50,
+      stockInsPctPerAnnum: 0.30,
+      transitLossPct: 0.40, dischargeLossPct: 0.35,
+      stockpileLossPctPerMonth: 0.60, reclaimLossPct: 0.30,
+      financeRatePct: 14.0, voyageDays: 14, clearanceDays: 7,
+      receivableDays: 30, supplierCreditDays: 0,
+      lcCostPctPerAnnum: 3.5, lcTenorDays: 90,
+      fxHedged: false, fwdPremiumAnnualPct: 11.0, fxTenorDays: 90,
+      brokeragePerT: 0.35, bankChargesPerT: 0.25, badDebtPctOfRevenue: 0.60,
+      yardAreaM2: 40000, throughputAnnualT: 700000,
+      tariffHandlingIn: 2.60, freeStorageDays: 10, storageRatePerTPerDay: 0.028,
+      tariffHandlingOut: 2.10, tariffAncillary: 0.35, variableCostPerT: 1.40,
+      capexUsd: 7000000, assetLifeYears: 15, waccPct: 17,
+      opexLandLeaseAnnual: 500000, opexLabourAnnual: 260000,
+      opexEquipmentAnnual: 560000, opexPowerWaterAnnual: 200000,
+      opexMaintenanceAnnual: 280000, opexInsuranceSecurityAnnual: 190000,
+      opexAdminAnnual: 200000, integratedIncludesHandling: false,
+    },
+  },
+};
+
+const FIELD_INDEX = {};
+SCHEMA.forEach(g => g.fields.forEach(f => { FIELD_INDEX[f.k] = { ...f, group: g.id }; }));
+
+const GROUP_META = {
+  cargo:      { label: 'Cargo & freight', color: '#5b8dd6' },
+  tax:        { label: 'Duties & taxes',  color: '#c77dff' },
+  port:       { label: 'Port & discharge', color: '#ff9f1c' },
+  storage:    { label: 'Storage',          color: '#3ddc84' },
+  finance:    { label: 'Financing',        color: '#ffd166' },
+  commercial: { label: 'Commercial',       color: '#8a8f98' },
+};
+
+
+
+
+</script>
+<script>
+
+/* ============================================================================
+   COAL ARB ENGINE  --  pure calculation, no DOM
+   Base unit for the trader model is ONE TONNE OF B/L (loaded FOB) QUANTITY.
+   Every cost is expressed per B/L tonne; revenue is scaled down by the
+   cumulative yield so that quantity losses are never double counted.
+   ========================================================================= */
+
+const DAYS_PER_MONTH = 365 / 12;   // 30.4167
+
+/* ---------- helpers ---------------------------------------------------- */
+const pct = v => v / 100;
+const clamp0 = v => (v > 0 ? v : 0);
+
+/** Capital recovery factor: turns a lump capex into a level annual charge
+ *  that covers both return OF and return ON capital. */
+function crf(rate, years) {
+  const r = pct(rate);
+  if (r === 0) return 1 / years;
+  return (r * Math.pow(1 + r, years)) / (Math.pow(1 + r, years) - 1);
+}
+
+/* ---------- trader model ----------------------------------------------- */
+function computeTrader(p) {
+  const dwellMonths = p.dwellDays / DAYS_PER_MONTH;
+
+  /* --- 1. Landed CFR/CIF ---------------------------------------------- */
+  const cfr = p.useCfrOverride ? p.cfrOverride : p.fob + p.freight;
+  const marineIns = cfr * pct(p.marineInsPct);
+  const cif = cfr + marineIns;
+
+  /* --- 2. Import duties (assessable value = CIF) ----------------------- */
+  const av = cif;
+  const bcd = av * pct(p.bcdPct);
+  const aidc = av * pct(p.aidcPct);
+  const sws = bcd * pct(p.swsPctOfBcd);
+  const otherLevies = av * pct(p.otherLeviesPct);
+  const duties = bcd + aidc + sws + otherLevies;
+
+  /* Advance/withholding income tax (Pakistan). Adjustable against final
+     liability, so it is a cash drag rather than a P&L cost -- unless the
+     trader cannot absorb it, in which case flag it recoverable=false. */
+  const advanceTaxBase = av + duties;
+  const advanceTax = advanceTaxBase * pct(p.advanceTaxPct);
+
+  /* GST / sales tax on import */
+  const gstBase = av + duties;
+  const gst = gstBase * pct(p.gstPct);
+  const gstPnl = p.gstCreditable ? 0 : gst;
+  const advTaxPnl = p.advanceTaxRecoverable ? 0 : advanceTax;
+
+  /* --- 3. Quantity chain ----------------------------------------------- */
+  const qTransit = 1 * (1 - pct(p.transitLossPct));
+  const qDischarge = qTransit * (1 - pct(p.dischargeLossPct));
+  const stockLossPct = p.stockpileLossPctPerMonth * dwellMonths;
+  const qStock = qDischarge * (1 - pct(stockLossPct));
+  const qSold = qStock * (1 - pct(p.reclaimLossPct));
+  const yieldFactor = qSold;
+
+  /* --- 4. Discharge & port (incurred on discharged tonnes) ------------- */
+  const portUnit =
+    p.stevedoring + p.portDuesWharfage + p.berthToYard +
+    p.surveySampling + p.chaClearance;
+  const portCosts = portUnit * qDischarge;
+  const demurrageEv =
+    (p.demurrageRatePerDay * p.demurrageExpectedDays * pct(p.demurrageProbPct)) /
+    p.cargoSizeT;
+
+  /* --- 5. Storage: derived ground rent --------------------------------- */
+  /* tonnes held per m2 of gross yard =
+       bulk density x stack height x pile shape factor x yard utilisation   */
+  const tPerM2 =
+    p.bulkDensity * p.stackHeightM * p.pileShapeFactor * p.yardUtilisation;
+  const rentLocalPerTPerMonth = tPerM2 > 0 ? p.plotRentLocalPerM2Month / tPerM2 : 0;
+  const groundRent =
+    ((rentLocalPerTPerMonth * dwellMonths) / p.fx) * qDischarge;
+
+  /* Stockpile opex: dozing, compaction, dust suppression, security */
+  const stockpileOpex = p.stockpileOpexPerT * qDischarge;
+  const turns = p.rehandleIntervalDays > 0
+    ? Math.floor(p.dwellDays / p.rehandleIntervalDays) : 0;
+  const rehandling = turns * p.rehandleCostPerT * qDischarge;
+
+  /* --- 6. Finance: full cash conversion cycle -------------------------- */
+  const cargoCashDays = clamp0(
+    p.voyageDays + p.clearanceDays + p.dwellDays +
+    p.receivableDays - p.supplierCreditDays
+  );
+  const capitalBase = cif + duties + portCosts;
+  const carry = capitalBase * pct(p.financeRatePct) * (cargoCashDays / 365);
+
+  const taxCashDays = clamp0(
+    p.clearanceDays + p.dwellDays + p.receivableDays + p.taxRefundLagDays
+  );
+  const gstCarry = p.gstCreditable
+    ? gst * pct(p.financeRatePct) * (taxCashDays / 365) : 0;
+  const advTaxCarry = p.advanceTaxRecoverable
+    ? advanceTax * pct(p.financeRatePct) * (taxCashDays / 365) : 0;
+
+  /* --- 7. Insurance & banking ------------------------------------------ */
+  const stockIns = capitalBase * pct(p.stockInsPctPerAnnum) * (p.dwellDays / 365);
+  const lcCost = cif * pct(p.lcCostPctPerAnnum) * (p.lcTenorDays / 365);
+
+  /* --- 8. Revenue ------------------------------------------------------- */
+  const exStockBasic = p.exStockGstInclusive
+    ? p.exStockLocal / (1 + pct(p.gstPct))
+    : p.exStockLocal;
+
+  /* CV normalisation: quoted price refers to cvBasis; the coal actually
+     delivered is cvFob degraded by oxidation over the dwell period. */
+  const cvDelivered = p.cvFob * (1 - pct(p.cvDegradPctPerMonth * dwellMonths));
+  const cvFactor = p.cvNormalise && p.cvBasis > 0 ? cvDelivered / p.cvBasis : 1;
+  const revenueLocal = exStockBasic * cvFactor;
+
+  const revenueUsdSpot = revenueLocal / p.fx;
+  const fwdRate = p.fx * (1 + pct(p.fwdPremiumAnnualPct) * (p.fxTenorDays / 365));
+  const revenueUsdHedged = revenueLocal / fwdRate;
+  const fxHedgeCost = p.fxHedged ? revenueUsdSpot - revenueUsdHedged : 0;
+  const revenuePerSoldT = revenueUsdSpot - fxHedgeCost;
+  const revenue = revenuePerSoldT * yieldFactor;
+
+  /* --- 9. Commercial deductions ---------------------------------------- */
+  const brokerage = p.brokeragePerT * yieldFactor;
+  const bankCharges = p.bankChargesPerT;
+  const badDebt = revenue * pct(p.badDebtPctOfRevenue);
+
+  /* --- 10. Roll-up ------------------------------------------------------ */
+  const lines = [
+    { k: 'fob',           label: 'FOB Richards Bay',          v: p.fob,          grp: 'cargo' },
+    { k: 'freight',       label: 'Ocean freight (Panamax)',   v: cfr - p.fob,    grp: 'cargo' },
+    { k: 'marineIns',     label: 'Marine cargo insurance',    v: marineIns,      grp: 'cargo' },
+    { k: 'bcd',           label: 'Basic customs duty',        v: bcd,            grp: 'tax' },
+    { k: 'aidc',          label: 'AIDC / dev. cess',          v: aidc,           grp: 'tax' },
+    { k: 'sws',           label: 'Social welfare surcharge',  v: sws,            grp: 'tax' },
+    { k: 'otherLevies',   label: 'Other levies',              v: otherLevies,    grp: 'tax' },
+    { k: 'gstPnl',        label: 'GST / sales tax (non-creditable)', v: gstPnl,  grp: 'tax' },
+    { k: 'advTaxPnl',     label: 'Advance income tax (unrecoverable)', v: advTaxPnl, grp: 'tax' },
+    { k: 'portCosts',     label: 'Discharge, port & clearance', v: portCosts,    grp: 'port' },
+    { k: 'demurrageEv',   label: 'Demurrage (expected value)', v: demurrageEv,   grp: 'port' },
+    { k: 'groundRent',    label: 'Stockyard ground rent',     v: groundRent,     grp: 'storage' },
+    { k: 'stockpileOpex', label: 'Stockpile opex',            v: stockpileOpex,  grp: 'storage' },
+    { k: 'rehandling',    label: 'Rehandling / turning',      v: rehandling,     grp: 'storage' },
+    { k: 'stockIns',      label: 'Stock insurance',           v: stockIns,       grp: 'storage' },
+    { k: 'carry',         label: 'Cost of carry (cargo)',     v: carry,          grp: 'finance' },
+    { k: 'gstCarry',      label: 'GST working-capital drag',  v: gstCarry,       grp: 'finance' },
+    { k: 'advTaxCarry',   label: 'Advance-tax cash drag',     v: advTaxCarry,    grp: 'finance' },
+    { k: 'lcCost',        label: 'LC / confirmation cost',    v: lcCost,         grp: 'finance' },
+    { k: 'brokerage',     label: 'Brokerage / commission',    v: brokerage,      grp: 'commercial' },
+    { k: 'bankCharges',   label: 'Bank & documentation',      v: bankCharges,    grp: 'commercial' },
+    { k: 'badDebt',       label: 'Credit loss provision',     v: badDebt,        grp: 'commercial' },
+  ];
+
+  const totalCost = lines.reduce((s, l) => s + l.v, 0);
+  const margin = revenue - totalCost;
+
+  /* Value destroyed by physical loss and CV decay, shown as memo items so
+     the user can see what the yield factor and CV factor actually cost. */
+  const lossValue = revenuePerSoldT * (1 - yieldFactor);
+  const cvValue = (p.cvNormalise ? (exStockBasic / p.fx) * (1 - cvFactor) : 0);
+
+  return {
+    cfr, cif, av, duties, gst, advanceTax, gstBase,
+    portUnit, portCosts, demurrageEv,
+    tPerM2, rentLocalPerTPerMonth, groundRent, stockpileOpex, rehandling, turns,
+    stockIns, lcCost, marineIns, bcd, aidc, sws, otherLevies, gstPnl, advTaxPnl,
+    brokerage, bankCharges, badDebt,
+    cargoCashDays, taxCashDays, capitalBase, carry, gstCarry, advTaxCarry,
+    exStockBasic, cvDelivered, cvFactor, revenueLocal,
+    revenueUsdSpot, fwdRate, fxHedgeCost, revenuePerSoldT, revenue,
+    qTransit, qDischarge, qStock, qSold, yieldFactor, stockLossPct,
+    lossValue, cvValue,
+    lines, totalCost, margin,
+    marginPctOfRevenue: revenue !== 0 ? (margin / revenue) * 100 : 0,
+    dwellMonths,
+  };
+}
+
+/* ---------- breakeven ---------------------------------------------------- */
+/* Secant solve for the value of `key` that zeroes the margin. Handles the
+   linear drivers (price, FOB, freight) exactly in one step and the
+   non-linear ones (dwell, finance rate, FX) by iterating. Returns null if
+   the margin is insensitive to the driver or the solve will not converge. */
+function solveBreakeven(base, key, opts = {}) {
+  const { lo = null, hi = null, iters = 40, tol = 1e-7 } = opts;
+  const f = x => computeTrader({ ...base, [key]: x }).margin;
+
+  let x0 = base[key];
+  let x1 = x0 !== 0 ? x0 * 1.05 : 1;
+  let f0 = f(x0), f1 = f(x1);
+  if (!isFinite(f0) || !isFinite(f1)) return null;
+
+  for (let i = 0; i < iters; i++) {
+    const denom = f1 - f0;
+    if (Math.abs(denom) < 1e-12) return null;
+    const x2 = x1 - (f1 * (x1 - x0)) / denom;
+    if (!isFinite(x2)) return null;
+    x0 = x1; f0 = f1; x1 = x2; f1 = f(x1);
+    if (Math.abs(f1) < tol) break;
+  }
+  if (Math.abs(f1) > 1e-4) return null;
+  if (lo !== null && x1 < lo) return null;
+  if (hi !== null && x1 > hi) return null;
+  return x1;
+}
+
+/* ---------- operator model ---------------------------------------------- */
+function computeOperator(p) {
+  const tPerM2 =
+    p.bulkDensity * p.stackHeightM * p.pileShapeFactor * p.yardUtilisation;
+  const staticCapacityT = p.yardAreaM2 * tPerM2;
+  const turnsPerYear = p.dwellDays > 0 ? 365 / p.dwellDays : 0;
+  const maxThroughputT = staticCapacityT * turnsPerYear;
+  const throughputT = p.throughputAnnualT;
+  const utilisationPct = maxThroughputT > 0 ? (throughputT / maxThroughputT) * 100 : 0;
+
+  /* Revenue per tonne of throughput */
+  const chargeableDays = clamp0(p.dwellDays - p.freeStorageDays);
+  const revStorage = chargeableDays * p.storageRatePerTPerDay;
+  const revenueLines = [
+    { label: 'Handling in (discharge to yard)', v: p.tariffHandlingIn },
+    { label: `Storage (${chargeableDays.toFixed(0)} chargeable days)`, v: revStorage },
+    { label: 'Handling out (reclaim to truck/rake)', v: p.tariffHandlingOut },
+    { label: 'Ancillary (weighbridge, sampling, blending)', v: p.tariffAncillary },
+  ];
+  const revenuePerT = revenueLines.reduce((s, l) => s + l.v, 0);
+  const revenueAnnual = revenuePerT * throughputT;
+
+  /* Annual operating costs */
+  const opexLines = [
+    { label: 'Land lease / port concession', v: p.opexLandLeaseAnnual },
+    { label: 'Labour', v: p.opexLabourAnnual },
+    { label: 'Equipment fuel & hire', v: p.opexEquipmentAnnual },
+    { label: 'Power & water (incl. dust suppression)', v: p.opexPowerWaterAnnual },
+    { label: 'Maintenance', v: p.opexMaintenanceAnnual },
+    { label: 'Insurance & security', v: p.opexInsuranceSecurityAnnual },
+    { label: 'Admin & overhead', v: p.opexAdminAnnual },
+  ];
+  const opexAnnual = opexLines.reduce((s, l) => s + l.v, 0);
+
+  /* Capital charge via annuity -- covers depreciation AND required return */
+  const capitalCharge = p.capexUsd * crf(p.waccPct, p.assetLifeYears);
+  const totalCostAnnual = opexAnnual + capitalCharge;
+
+  const opexPerT = throughputT > 0 ? opexAnnual / throughputT : 0;
+  const capexPerT = throughputT > 0 ? capitalCharge / throughputT : 0;
+  const costPerT = opexPerT + capexPerT;
+
+  const ebitdaAnnual = revenueAnnual - opexAnnual;
+  const ebitPerT = revenuePerT - costPerT;
+  const netAnnual = revenueAnnual - totalCostAnnual;
+
+  /* Tariff that exactly recovers opex + capital charge */
+  const breakevenTariffPerT = costPerT;
+  /* Throughput at which the facility covers its fixed base */
+  const contributionPerT = revenuePerT - p.variableCostPerT;
+  const breakevenThroughputT = contributionPerT > 0
+    ? (opexAnnual + capitalCharge) / contributionPerT : Infinity;
+
+  const simplePaybackYears = ebitdaAnnual > 0 ? p.capexUsd / ebitdaAnnual : Infinity;
+  const roceP = totalCostAnnual > 0 && p.capexUsd > 0
+    ? ((revenueAnnual - opexAnnual - p.capexUsd / p.assetLifeYears) / p.capexUsd) * 100
+    : 0;
+
+  return {
+    tPerM2, staticCapacityT, turnsPerYear, maxThroughputT, utilisationPct,
+    revenueLines, revenuePerT, revenueAnnual,
+    opexLines, opexAnnual, capitalCharge, totalCostAnnual,
+    opexPerT, capexPerT, costPerT,
+    ebitdaAnnual, ebitPerT, netAnnual,
+    breakevenTariffPerT, breakevenThroughputT, simplePaybackYears, roceP,
+    ebitdaMarginPct: revenueAnnual > 0 ? (ebitdaAnnual / revenueAnnual) * 100 : 0,
+    overCapacity: throughputT > maxThroughputT,
+  };
+}
+
+/* ---------- integrated view --------------------------------------------- */
+/* If the trader OWNS the yard, the storage lines it pays are an internal
+   transfer -- cash that never leaves the group. What the group actually
+   gives up is the yard's INCREMENTAL cost of serving that tonne, not its
+   fully-loaded cost: the fixed base is already being carried by third-party
+   throughput and does not double up on an own-account tonne.
+   Charging fully-loaded cost here would make self-storage look worse than
+   renting, which is the wrong answer. */
+function computeIntegrated(p, t, o) {
+  const internalTransfer =
+    t.groundRent + t.stockpileOpex + t.rehandling +
+    (p.integratedIncludesHandling ? t.portCosts : 0);
+
+  const incrementalCostToServe = p.variableCostPerT;
+  const selfStorageSaving = internalTransfer - incrementalCostToServe;
+  const groupMargin = t.margin + selfStorageSaving;
+
+  /* Third-party tonnes: the yard's real business. Own-account tonnes
+     displace saleable capacity, so they carry an opportunity cost too. */
+  const thirdPartyTonnes = clamp0(o.maxThroughputT - p.throughputAnnualT);
+  const facilityEbitThirdParty = o.ebitPerT * p.throughputAnnualT;
+  const opportunityCostPerT = o.utilisationPct >= 100 ? o.ebitPerT : 0;
+
+  return {
+    internalTransfer, incrementalCostToServe, selfStorageSaving, groupMargin,
+    thirdPartyTonnes, facilityEbitThirdParty, opportunityCostPerT,
+    groupMarginAfterOpportunity: groupMargin - opportunityCostPerT,
+  };
+}
+
+/* ---------- sensitivity -------------------------------------------------- */
+function sensitivity2D(base, xKey, xVals, yKey, yVals, metric) {
+  return yVals.map(yv =>
+    xVals.map(xv => {
+      const p = { ...base, [xKey]: xv, [yKey]: yv };
+      const t = computeTrader(p);
+      return metric === 'margin' ? t.margin : t[metric];
+    })
+  );
+}
+
+function tornado(base, drivers) {
+  const t0 = computeTrader(base);
+  return drivers.map(d => {
+    const lo = computeTrader({ ...base, [d.key]: base[d.key] - d.delta });
+    const hi = computeTrader({ ...base, [d.key]: base[d.key] + d.delta });
+    const loD = lo.margin - t0.margin;
+    const hiD = hi.margin - t0.margin;
+    return {
+      label: d.label, unit: d.unit, delta: d.delta,
+      lo: Math.min(loD, hiD), hi: Math.max(loD, hiD),
+      span: Math.abs(hiD - loD),
+    };
+  }).sort((a, b) => b.span - a.span);
+}
+
+
+
+
+</script>
+<script>
+
+/* ============================================================================
+   UI LAYER -- state, input rendering, results, charts, share links
+   ========================================================================= */
+
+let STATE = { preset: 'india', view: 'trader', p: {}, tab: 'model' };
+
+/* ---------- formatting --------------------------------------------------- */
+const f2 = v => (isFinite(v) ? v.toFixed(2) : '--');
+const f0 = v => (isFinite(v) ? Math.round(v).toLocaleString('en-US') : '--');
+const money = v => (v < 0 ? '-$' + f2(-v) : '$' + f2(v));
+const sign = v => (v > 0 ? 'pos' : v < 0 ? 'neg' : '');
+const ccy = () => PRESETS[STATE.preset].ccy;
+
+/* ---------- state <-> URL ------------------------------------------------ */
+function encodeState() {
+  const base = PRESETS[STATE.preset].p;
+  const diff = {};
+  Object.keys(STATE.p).forEach(k => {
+    if (STATE.p[k] !== base[k]) diff[k] = STATE.p[k];
+  });
+  const payload = { preset: STATE.preset, view: STATE.view, d: diff };
+  return btoa(unescape(encodeURIComponent(JSON.stringify(payload))));
+}
+function decodeState(hash) {
+  try {
+    const o = JSON.parse(decodeURIComponent(escape(atob(hash))));
+    if (!PRESETS[o.preset]) return false;
+    STATE.preset = o.preset;
+    STATE.view = o.view || 'trader';
+    STATE.p = { ...PRESETS[o.preset].p, ...(o.d || {}) };
+    return true;
+  } catch (e) { return false; }
+}
+/* Set while we write our own hash, so the hashchange listener does not
+   re-decode and re-render a state we already hold. */
+let SUPPRESS_HASH = false;
+
+function shareLink() {
+  const enc = encodeState();
+  const url = location.origin + location.pathname + '#' + enc;
+  navigator.clipboard?.writeText(url).then(
+    () => toast('Scenario link copied'),
+    () => toast('Copy failed -- URL is in the address bar')
+  );
+  SUPPRESS_HASH = true;
+  location.hash = enc;
+  setTimeout(() => { SUPPRESS_HASH = false; }, 0);
+}
+function toast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg; el.classList.add('show');
+  setTimeout(() => el.classList.remove('show'), 2200);
+}
+
+/* ---------- input rendering ---------------------------------------------- */
+function renderInputs() {
+  const host = document.getElementById('inputs');
+  host.innerHTML = SCHEMA.map(g => {
+    if (g.view === 'operator' && STATE.view === 'trader') return '';
+    const rows = g.fields.map(fieldRow).join('');
+    return `<details class="grp" ${g.open ? 'open' : ''} data-g="${g.id}">
+      <summary>${g.title}</summary>
+      ${g.note ? `<p class="gnote">${g.note}</p>` : ''}
+      <div class="fields">${rows}</div>
+    </details>`;
+  }).join('');
+
+  host.querySelectorAll('input').forEach(inp => {
+    const ev = inp.type === 'checkbox' ? 'change' : 'input';
+    inp.addEventListener(ev, e => {
+      const k = e.target.dataset.k;
+      STATE.p[k] = e.target.type === 'checkbox'
+        ? e.target.checked
+        : (e.target.value === '' ? 0 : parseFloat(e.target.value));
+      /* Any toggle can gate other fields, so re-render the panel on every
+         checkbox change rather than maintaining a list of which ones do. */
+      if (e.target.type === 'checkbox') renderInputs();
+      render();
+    });
+  });
+}
+
+function fieldRow(f) {
+  const val = STATE.p[f.k];
+  const dot = f.v ? '' : `<span class="unver" title="Unverified default -- replace with your own number"></span>`;
+  const help = f.help ? `<span class="q" data-tip="${f.help.replace(/"/g, '&quot;')}">?</span>` : '';
+  /* dependsOn: inert unless that toggle is ON. dimWhen: inert while it is ON.
+     zeroWhen: inert once that numeric field is 0. */
+  const inert =
+    (f.dependsOn && !STATE.p[f.dependsOn]) ||
+    (f.dimWhen && STATE.p[f.dimWhen]) ||
+    (f.zeroWhen && !STATE.p[f.zeroWhen]);
+  const dim = inert ? ' dim' : '';
+  if (f.type === 'bool') {
+    return `<label class="fr bool${dim}">
+      <input type="checkbox" data-k="${f.k}" ${val ? 'checked' : ''}>
+      <span class="lb">${f.label}${dot}${help}</span></label>`;
+  }
+  return `<label class="fr${dim}${f.live ? ' live' : ''}">
+    <span class="lb">${f.label}${dot}${help}</span>
+    <span class="ib"><input type="number" step="${f.step || 1}" data-k="${f.k}"
+      value="${val}"><em>${f.unit || ''}</em></span></label>`;
+}
+
+/* ---------- main render --------------------------------------------------- */
+function render() {
+  const p = STATE.p;
+  const t = computeTrader(p);
+  const o = computeOperator(p);
+  const g = computeIntegrated(p, t, o);
+
+  document.getElementById('presetBlurb').textContent = PRESETS[STATE.preset].blurb;
+  document.querySelectorAll('[data-view]').forEach(b =>
+    b.classList.toggle('on', b.dataset.view === STATE.view));
+  document.querySelectorAll('[data-preset]').forEach(b =>
+    b.classList.toggle('on', b.dataset.preset === STATE.preset));
+
+  renderKpis(t, o, g);
+  const out = document.getElementById('out');
+  out.innerHTML =
+    STATE.view === 'trader' ? traderView(t, o, g) : operatorView(t, o, g);
+  attachTips();
+}
+
+function renderKpis(t, o, g) {
+  const host = document.getElementById('kpis');
+  const cards = STATE.view === 'trader' ? [
+    { l: 'Gross spread', v: money(t.revenueUsdSpot - t.cfr), s: '',
+      h: 'Ex-stock realisation at spot FX less CFR. The headline number before any cost of doing business.' },
+    { l: 'All-in cost', v: money(t.totalCost), s: '',
+      h: 'Every cost line per B/L tonne, including the coal itself.' },
+    { l: 'Net margin', v: money(t.margin), s: sign(t.margin), big: true,
+      h: 'Revenue (yield-adjusted) less all-in cost.' },
+    { l: 'Margin on revenue', v: f2(t.marginPctOfRevenue) + '%', s: sign(t.margin) },
+    { l: 'Breakeven ex-stock', v: f0(solveBreakeven(STATE.p, 'exStockLocal')) + ' ' + ccy(),
+      h: 'The ex-stock price at which this trade exactly washes its face.' },
+  ] : [
+    { l: 'Tariff revenue', v: money(o.revenuePerT) + '/t' },
+    { l: 'Cost to serve', v: money(o.costPerT) + '/t',
+      h: 'Opex plus an annuity capital charge covering depreciation and required return.' },
+    { l: 'EBIT', v: money(o.ebitPerT) + '/t', s: sign(o.ebitPerT), big: true },
+    { l: 'EBITDA', v: '$' + f0(o.ebitdaAnnual) + '/yr', s: sign(o.ebitdaAnnual) },
+    { l: 'Yard utilisation', v: f2(o.utilisationPct) + '%', s: o.overCapacity ? 'neg' : '' },
+  ];
+  host.innerHTML = cards.map(c => `<div class="kpi${c.big ? ' big' : ''}">
+    <span class="kl">${c.l}${c.h ? `<span class="q" data-tip="${c.h}">?</span>` : ''}</span>
+    <span class="kv ${c.s || ''}">${c.v}</span></div>`).join('');
+}
+
+/* ---------- trader view --------------------------------------------------- */
+function traderView(t, o, g) {
+  const grouped = {};
+  t.lines.forEach(l => {
+    if (Math.abs(l.v) < 0.0005) return;
+    (grouped[l.grp] = grouped[l.grp] || []).push(l);
+  });
+
+  const costTable = Object.keys(GROUP_META).filter(k => grouped[k]).map(k => {
+    const sub = grouped[k].reduce((s, l) => s + l.v, 0);
+    return `<tr class="ghdr"><td><i style="background:${GROUP_META[k].color}"></i>${GROUP_META[k].label}</td>
+      <td class="n">${f2(sub)}</td><td class="n">${f2((sub / t.totalCost) * 100)}%</td></tr>` +
+      grouped[k].map(l => `<tr><td class="ind">${l.label}</td>
+        <td class="n">${f2(l.v)}</td><td class="n dimt">${f2((l.v / t.totalCost) * 100)}%</td></tr>`).join('');
+  }).join('');
+
+  const bes = [
+    ['Ex-stock price', solveBreakeven(STATE.p, 'exStockLocal'), ccy() + '/t', 0],
+    ['FOB Richards Bay', solveBreakeven(STATE.p, 'fob', { lo: 0 }), '$/t', 2],
+    ['Freight', solveBreakeven(STATE.p, 'freight', { lo: 0 }), '$/t', 2],
+    ['FX', solveBreakeven(STATE.p, 'fx', { lo: 0 }), ccy() + '/USD', 2],
+    ['Dwell', solveBreakeven(STATE.p, 'dwellDays', { lo: 0, hi: 365 }), 'days', 0],
+    ['Finance rate', solveBreakeven(STATE.p, 'financeRatePct', { lo: 0, hi: 60 }), '%/yr', 2],
+  ].map(([l, v, u, d]) => `<tr><td>${l}</td><td class="n">${
+    v === null ? '<span class="dimt">unreachable</span>' : v.toFixed(d) + ' <em>' + u + '</em>'
+  }</td><td class="n dimt">${v === null ? '' : deltaVs(l, v)}</td></tr>`).join('');
+
+  const trn = tornado(STATE.p, [
+    { key: 'fob', label: 'FOB', unit: '$/t', delta: 5 },
+    { key: 'exStockLocal', label: 'Ex-stock price', unit: ccy(), delta: 500 },
+    { key: 'freight', label: 'Freight', unit: '$/t', delta: 3 },
+    { key: 'fx', label: 'FX', unit: '', delta: 2 },
+    { key: 'dwellDays', label: 'Dwell', unit: 'd', delta: 15 },
+    { key: 'stevedoring', label: 'Stevedoring', unit: '$/t', delta: 1 },
+    { key: 'financeRatePct', label: 'Finance rate', unit: '%', delta: 2 },
+    { key: 'stockpileLossPctPerMonth', label: 'Stockpile loss', unit: '%/mo', delta: 0.25 },
+  ]);
+
+  return `
+  <div class="card wide">
+    <h3>Margin bridge <span class="sub">$ per B/L tonne</span></h3>
+    ${waterfall(t)}
+  </div>
+
+  <div class="row">
+    <div class="card">
+      <h3>Cost stack</h3>
+      <table class="tb"><thead><tr><th>Line</th><th class="n">$/t</th><th class="n">share</th></tr></thead>
+      <tbody>${costTable}
+        <tr class="tot"><td>Total cost</td><td class="n">${f2(t.totalCost)}</td><td class="n">100%</td></tr>
+        <tr class="tot"><td>Revenue (yield-adjusted)</td><td class="n">${f2(t.revenue)}</td><td></td></tr>
+        <tr class="tot big ${sign(t.margin)}"><td>Net margin</td><td class="n">${f2(t.margin)}</td><td></td></tr>
+      </tbody></table>
+      <p class="foot">Memo: physical loss costs <b>${money(t.lossValue)}</b>/t of
+      saleable value (yield ${f2(t.yieldFactor * 100)}%); CV decay costs
+      <b>${money(t.cvValue)}</b>/t. Both are already inside the margin above.</p>
+    </div>
+
+    <div class="card">
+      <h3>Breakevens <span class="sub">value that zeroes the margin, all else held</span></h3>
+      <table class="tb"><tbody>${bes}</tbody></table>
+      <h3 style="margin-top:18px">Sensitivity <span class="sub">$/t margin</span></h3>
+      ${tornadoChart(trn)}
+    </div>
+  </div>
+
+  <div class="card wide">
+    <h3>Two-way sensitivity <span class="sub">margin $/t</span></h3>
+    <div class="selrow">
+      <label>Rows <select id="syKey">${axisOpts('dwellDays')}</select></label>
+      <label>Cols <select id="sxKey">${axisOpts('exStockLocal')}</select></label>
+    </div>
+    ${sensGrid()}
+  </div>
+
+  <div class="card wide">
+    <h3>Storage cost build-up <span class="sub">how ground rent is derived rather than guessed</span></h3>
+    ${storageBuildup(t)}
+  </div>
+
+  <div class="card wide">
+    <h3>Cash conversion cycle <span class="sub">${t.cargoCashDays} days of carry at ${f2(STATE.p.financeRatePct)}%/yr</span></h3>
+    ${cashCycle(t)}
+  </div>
+
+  <div class="card wide">
+    <h3>If you own the storage facility</h3>
+    <table class="tb"><tbody>
+      <tr><td>Trader margin paying market storage rates</td><td class="n ${sign(t.margin)}">${money(t.margin)}/t</td></tr>
+      <tr><td>Storage lines that become an internal transfer</td><td class="n">+${f2(g.internalTransfer)}</td></tr>
+      <tr><td>Yard's incremental cost to serve the tonne</td><td class="n">-${f2(g.incrementalCostToServe)}</td></tr>
+      <tr class="tot big ${sign(g.groupMargin)}"><td>Group margin on own-account tonnes</td>
+        <td class="n">${money(g.groupMargin)}/t</td></tr>
+      <tr><td>Facility EBIT on third-party throughput</td>
+        <td class="n ${sign(g.facilityEbitThirdParty)}">$${f0(g.facilityEbitThirdParty)}/yr</td></tr>
+    </tbody></table>
+    <p class="foot">Own-account tonnes are credited only the yard's <em>incremental</em>
+    cost, not its fully-loaded cost: the fixed base is already carried by
+    third-party throughput. Charging it twice would make self-storage look
+    worse than renting, which is the wrong answer.
+    ${o.overCapacity ? '<b class="neg"> Yard is over capacity at this throughput -- own tonnes are displacing paying ones.</b>' : ''}</p>
+  </div>`;
+}
+
+function deltaVs(label, v) {
+  const map = { 'Ex-stock price': 'exStockLocal', 'FOB Richards Bay': 'fob',
+    'Freight': 'freight', 'FX': 'fx', 'Dwell': 'dwellDays', 'Finance rate': 'financeRatePct' };
+  const cur = STATE.p[map[label]];
+  if (cur === undefined) return '';
+  const d = v - cur;
+  const p = (d / cur) * 100;
+  return (d >= 0 ? '+' : '') + (Math.abs(d) > 100 ? f0(d) : f2(d)) + ` (${p >= 0 ? '+' : ''}${f2(p)}%)`;
+}
+
+/* ---------- operator view -------------------------------------------------- */
+function operatorView(t, o, g) {
+  const rev = o.revenueLines.map(l => `<tr><td class="ind">${l.label}</td>
+    <td class="n">${f2(l.v)}</td></tr>`).join('');
+  const opx = o.opexLines.filter(l => l.v > 0).map(l => `<tr><td class="ind">${l.label}</td>
+    <td class="n">${f0(l.v)}</td><td class="n">${f2(l.v / STATE.p.throughputAnnualT)}</td></tr>`).join('');
+
+  return `
+  <div class="row">
+    <div class="card">
+      <h3>Tariff card <span class="sub">$ per tonne of throughput</span></h3>
+      <table class="tb"><tbody>${rev}
+        <tr class="tot"><td>Total revenue</td><td class="n">${f2(o.revenuePerT)}</td></tr>
+        <tr><td class="ind">Opex</td><td class="n">-${f2(o.opexPerT)}</td></tr>
+        <tr><td class="ind">Capital charge (annuity @ ${f2(STATE.p.waccPct)}% / ${STATE.p.assetLifeYears}yr)</td>
+          <td class="n">-${f2(o.capexPerT)}</td></tr>
+        <tr class="tot big ${sign(o.ebitPerT)}"><td>EBIT per tonne</td><td class="n">${f2(o.ebitPerT)}</td></tr>
+      </tbody></table>
+      <p class="foot">Breakeven tariff <b>${money(o.breakevenTariffPerT)}/t</b> against
+      a card of ${money(o.revenuePerT)}/t.
+      Simple payback <b>${isFinite(o.simplePaybackYears) ? f2(o.simplePaybackYears) + ' yrs' : 'never'}</b>.</p>
+    </div>
+
+    <div class="card">
+      <h3>Annual operating cost</h3>
+      <table class="tb"><thead><tr><th>Line</th><th class="n">$/yr</th><th class="n">$/t</th></tr></thead>
+      <tbody>${opx}
+        <tr class="tot"><td>Total opex</td><td class="n">${f0(o.opexAnnual)}</td><td class="n">${f2(o.opexPerT)}</td></tr>
+        <tr class="tot"><td>Capital charge</td><td class="n">${f0(o.capitalCharge)}</td><td class="n">${f2(o.capexPerT)}</td></tr>
+        <tr class="tot big"><td>Full cost</td><td class="n">${f0(o.totalCostAnnual)}</td><td class="n">${f2(o.costPerT)}</td></tr>
+      </tbody></table>
+    </div>
+  </div>
+
+  <div class="card wide">
+    <h3>Capacity check <span class="sub">throughput must be physically deliverable</span></h3>
+    <div class="cap">
+      <div class="capbar"><div class="capfill ${o.overCapacity ? 'over' : ''}"
+        style="width:${Math.min(o.utilisationPct, 100)}%"></div>
+        <span>${f2(o.utilisationPct)}% of physical capacity</span></div>
+      <table class="tb"><tbody>
+        <tr><td>Tonnes per m&sup2; (density x height x shape x utilisation)</td><td class="n">${f2(o.tPerM2)}</td></tr>
+        <tr><td>Static capacity of ${f0(STATE.p.yardAreaM2)} m&sup2;</td><td class="n">${f0(o.staticCapacityT)} t</td></tr>
+        <tr><td>Stock turns per year at ${STATE.p.dwellDays} d dwell</td><td class="n">${f2(o.turnsPerYear)}</td></tr>
+        <tr><td>Maximum annual throughput</td><td class="n">${f0(o.maxThroughputT)} t</td></tr>
+        <tr class="tot ${o.overCapacity ? 'neg' : ''}"><td>Assumed throughput</td>
+          <td class="n">${f0(STATE.p.throughputAnnualT)} t</td></tr>
+      </tbody></table>
+      ${o.overCapacity ? `<p class="warn">Assumed throughput exceeds what this yard can
+        physically turn at ${STATE.p.dwellDays} days dwell. Either enlarge the yard,
+        cut dwell, or lower throughput -- the per-tonne economics above are not deliverable.</p>` : ''}
+    </div>
+    <p class="foot">Throughput and dwell are not independent: at a fixed area,
+    halving dwell doubles the tonnes you can turn. This is the lever that
+    matters most to a storage business and the one traders most often ignore.</p>
+  </div>
+
+  <div class="card wide">
+    <h3>Breakeven throughput</h3>
+    <table class="tb"><tbody>
+      <tr><td>Contribution per tonne (revenue less variable cost)</td>
+        <td class="n">${money(o.revenuePerT - STATE.p.variableCostPerT)}</td></tr>
+      <tr><td>Fixed base to cover (opex + capital charge)</td><td class="n">$${f0(o.totalCostAnnual)}</td></tr>
+      <tr class="tot big"><td>Breakeven throughput</td>
+        <td class="n">${isFinite(o.breakevenThroughputT) ? f0(o.breakevenThroughputT) + ' t/yr' : 'unreachable'}</td></tr>
+      <tr><td>Headroom against assumed throughput</td>
+        <td class="n ${STATE.p.throughputAnnualT > o.breakevenThroughputT ? 'pos' : 'neg'}">${
+          isFinite(o.breakevenThroughputT)
+            ? f0(STATE.p.throughputAnnualT - o.breakevenThroughputT) + ' t/yr' : '--'}</td></tr>
+    </tbody></table>
+  </div>`;
+}
+
+
+</script>
+<script>
+
+/* ============================================================================
+   CHARTS + REMAINING PANELS  (hand-rolled SVG, no dependencies)
+   ========================================================================= */
+
+/* ---------- margin bridge waterfall -------------------------------------- */
+function waterfall(t) {
+  const grp = {};
+  t.lines.forEach(l => { grp[l.grp] = (grp[l.grp] || 0) + l.v; });
+
+  const steps = [{ label: 'Ex-stock revenue', v: t.revenue, type: 'start' }];
+  Object.keys(GROUP_META).forEach(k => {
+    if (grp[k] && Math.abs(grp[k]) > 0.0005)
+      steps.push({ label: GROUP_META[k].label, v: -grp[k], type: 'step', color: GROUP_META[k].color });
+  });
+  steps.push({ label: 'Net margin', v: t.margin, type: 'end' });
+
+  const W = 1000, H = 300, PADL = 56, PADB = 62, PADT = 16;
+  const n = steps.length;
+  const bw = (W - PADL - 20) / n * 0.62;
+  const gap = (W - PADL - 20) / n;
+
+  let run = 0;
+  const geo = steps.map((s, i) => {
+    let y0, y1;
+    if (s.type === 'start') { y0 = 0; y1 = s.v; run = s.v; }
+    else if (s.type === 'end') { y0 = 0; y1 = s.v; }
+    else { y0 = run; y1 = run + s.v; run = y1; }
+    return { ...s, y0, y1, x: PADL + gap * i + (gap - bw) / 2 };
+  });
+
+  const all = geo.flatMap(g => [g.y0, g.y1]).concat([0]);
+  const min = Math.min(...all), max = Math.max(...all);
+  const pad = (max - min) * 0.12 || 1;
+  const lo = min - pad, hi = max + pad;
+  const sy = v => PADT + (hi - v) / (hi - lo) * (H - PADT - PADB);
+
+  const zeroY = sy(0);
+  const ticks = 5;
+  const grid = Array.from({ length: ticks + 1 }, (_, i) => {
+    const v = lo + (hi - lo) * (i / ticks);
+    return `<line x1="${PADL}" x2="${W - 8}" y1="${sy(v)}" y2="${sy(v)}" class="gl"/>
+      <text x="${PADL - 8}" y="${sy(v) + 4}" class="ax n">${v.toFixed(0)}</text>`;
+  }).join('');
+
+  const bars = geo.map((g, i) => {
+    const yTop = sy(Math.max(g.y0, g.y1));
+    const h = Math.max(Math.abs(sy(g.y0) - sy(g.y1)), 1.5);
+    const fill = g.type === 'start' ? '#5b8dd6'
+      : g.type === 'end' ? (g.v >= 0 ? '#3ddc84' : '#ff5c5c')
+      : g.color;
+    const conn = i < geo.length - 1
+      ? `<line x1="${g.x}" x2="${geo[i + 1].x + bw}" y1="${sy(g.y1)}" y2="${sy(g.y1)}" class="cn"/>` : '';
+    const lblY = g.v >= 0 ? yTop - 6 : yTop + h + 13;
+    return `${conn}
+      <rect x="${g.x}" y="${yTop}" width="${bw}" height="${h}" fill="${fill}"
+        rx="1.5"><title>${g.label}: ${g.v.toFixed(2)} $/t</title></rect>
+      <text x="${g.x + bw / 2}" y="${lblY}" class="bv ${g.v < 0 ? 'neg' : ''}">${
+        g.type === 'step' ? g.v.toFixed(1) : g.v.toFixed(1)}</text>
+      <text x="${g.x + bw / 2}" y="${H - PADB + 18}" class="bl">${wrapLabel(g.label)}</text>`;
+  }).join('');
+
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" preserveAspectRatio="xMidYMid meet">
+    ${grid}
+    <line x1="${PADL}" x2="${W - 8}" y1="${zeroY}" y2="${zeroY}" class="zl"/>
+    ${bars}</svg>`;
+}
+function wrapLabel(s) {
+  return s.length > 16 ? s.slice(0, 15) + '…' : s;
+}
+
+/* ---------- tornado -------------------------------------------------------- */
+function tornadoChart(rows) {
+  const W = 460, rh = 26, H = rows.length * rh + 26;
+  const maxAbs = Math.max(...rows.flatMap(r => [Math.abs(r.lo), Math.abs(r.hi)])) || 1;
+  const cx = 210, half = 130;
+  const sx = v => cx + (v / maxAbs) * half;
+
+  const bars = rows.map((r, i) => {
+    const y = 8 + i * rh;
+    const x0 = sx(Math.min(r.lo, 0)), x1 = sx(Math.max(r.hi, 0));
+    return `<text x="${cx - half - 8}" y="${y + 13}" class="tl">${r.label}</text>
+      <rect x="${sx(r.lo)}" y="${y + 4}" width="${Math.max(sx(0) - sx(r.lo), 0)}" height="13"
+        fill="#ff5c5c" opacity=".78"><title>${r.label} -${r.delta}${r.unit}: ${r.lo.toFixed(2)}</title></rect>
+      <rect x="${sx(0)}" y="${y + 4}" width="${Math.max(sx(r.hi) - sx(0), 0)}" height="13"
+        fill="#3ddc84" opacity=".78"><title>${r.label} +${r.delta}${r.unit}: ${r.hi.toFixed(2)}</title></rect>
+      <text x="${cx + half + 8}" y="${y + 15}" class="tv">&plusmn;${r.delta}${r.unit}</text>`;
+  }).join('');
+
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart tor" preserveAspectRatio="xMidYMid meet">
+    <line x1="${cx}" x2="${cx}" y1="4" y2="${H - 12}" class="zl"/>
+    ${bars}</svg>`;
+}
+
+/* ---------- two-way sensitivity ------------------------------------------- */
+const AXES = [
+  { k: 'exStockLocal', label: 'Ex-stock price', span: 0.06, d: 0 },
+  { k: 'fob', label: 'FOB', span: 0.08, d: 1 },
+  { k: 'freight', label: 'Freight', span: 0.25, d: 1 },
+  { k: 'fx', label: 'FX', span: 0.05, d: 1 },
+  { k: 'dwellDays', label: 'Dwell days', span: 0.7, d: 0 },
+  { k: 'financeRatePct', label: 'Finance rate %', span: 0.5, d: 1 },
+  { k: 'stevedoring', label: 'Stevedoring', span: 0.5, d: 2 },
+  { k: 'plotRentLocalPerM2Month', label: 'Plot rent', span: 0.6, d: 0 },
+];
+function axisOpts(sel) {
+  return AXES.map(a => `<option value="${a.k}" ${a.k === sel ? 'selected' : ''}>${a.label}</option>`).join('');
+}
+function axisVals(a) {
+  const base = STATE.p[a.k];
+  const steps = [-1, -0.5, 0, 0.5, 1];
+  return steps.map(s => Math.max(base * (1 + s * a.span), 0));
+}
+
+function sensGrid(xk, yk) {
+  xk = xk || document.getElementById('sxKey')?.value || 'exStockLocal';
+  yk = yk || document.getElementById('syKey')?.value || 'dwellDays';
+  const ax = AXES.find(a => a.k === xk), ay = AXES.find(a => a.k === yk);
+  const xv = axisVals(ax), yv = axisVals(ay);
+  const m = sensitivity2D(STATE.p, xk, xv, yk, yv, 'margin');
+  const flat = m.flat();
+  const lo = Math.min(...flat), hi = Math.max(...flat);
+
+  const cell = v => {
+    const norm = hi === lo ? 0.5 : (v - lo) / (hi - lo);
+    const c = v >= 0
+      ? `rgba(61,220,132,${0.12 + norm * 0.5})`
+      : `rgba(255,92,92,${0.12 + (1 - norm) * 0.5})`;
+    return `<td class="hm" style="background:${c}">${v.toFixed(1)}</td>`;
+  };
+
+  return `<table class="tb hmt">
+    <thead><tr><th class="cnr">${ay.label} \\ ${ax.label}</th>
+      ${xv.map(v => `<th class="n">${v.toFixed(ax.d)}</th>`).join('')}</tr></thead>
+    <tbody>${yv.map((yval, i) =>
+      `<tr><th class="rh">${yval.toFixed(ay.d)}</th>${m[i].map(cell).join('')}</tr>`).join('')}
+    </tbody></table>
+    <p class="foot">Margin $/t. Centre cell is your current case.</p>`;
+}
+
+/* ---------- storage build-up ---------------------------------------------- */
+function storageBuildup(t) {
+  const p = STATE.p;
+  const rows = [
+    ['Bulk density', f2(p.bulkDensity), 't/m&sup3;', 'RB bituminous, uncompacted.'],
+    ['Stack height', f2(p.stackHeightM), 'm', 'Limited by equipment reach and self-heating risk.'],
+    ['Pile shape factor', f2(p.pileShapeFactor), '', 'A pile is not a cuboid; repose angle wastes the corners.'],
+    ['Yard utilisation', f2(p.yardUtilisation), '', 'Aisles, roads, drains, parcel separation.'],
+    ['<b>= Tonnes per m&sup2;</b>', '<b>' + f2(t.tPerM2) + '</b>', 't/m&sup2;', 'Product of the four above.'],
+    ['Plot rent', f0(p.plotRentLocalPerM2Month), ccy() + '/m&sup2;/mo', ''],
+    ['<b>= Rent per tonne-month</b>', '<b>' + f2(t.rentLocalPerTPerMonth) + '</b>', ccy() + '/t/mo', 'Plot rent divided by tonnes per m&sup2;.'],
+    ['Dwell', f2(t.dwellMonths), 'months', ''],
+    ['FX', f2(p.fx), ccy() + '/USD', ''],
+    ['<b>= Ground rent</b>', '<b>' + f2(t.groundRent) + '</b>', '$/t', 'Applied to discharged tonnes.'],
+  ];
+  return `<div class="row">
+    <table class="tb"><tbody>${rows.map(r =>
+      `<tr><td>${r[0]}${r[3] ? `<span class="q" data-tip="${r[3]}">?</span>` : ''}</td>
+       <td class="n">${r[1]}</td><td class="dimt">${r[2]}</td></tr>`).join('')}</tbody></table>
+    <div>
+      <table class="tb"><thead><tr><th>Other storage-period cost</th><th class="n">$/t</th></tr></thead><tbody>
+        <tr><td>Stockpile opex (dozing, dust, security)</td><td class="n">${f2(t.stockpileOpex)}</td></tr>
+        <tr><td>Rehandling &mdash; ${t.turns} turn(s)</td><td class="n">${f2(t.rehandling)}</td></tr>
+        <tr><td>Stock insurance</td><td class="n">${f2(t.stockIns)}</td></tr>
+        <tr><td>Carry attributable to dwell alone</td><td class="n">${
+          f2(t.capitalBase * (p.financeRatePct / 100) * (p.dwellDays / 365))}</td></tr>
+        <tr><td>Stockpile quantity loss (${f2(t.stockLossPct)}%)</td>
+          <td class="n">${f2(t.revenuePerSoldT * (t.stockLossPct / 100))}</td></tr>
+        <tr><td>CV decay over dwell</td><td class="n">${f2(t.cvValue)}</td></tr>
+        <tr class="tot big"><td>All-in cost of holding for ${p.dwellDays} days</td><td class="n">${
+          f2(t.groundRent + t.stockpileOpex + t.rehandling + t.stockIns +
+             t.capitalBase * (p.financeRatePct / 100) * (p.dwellDays / 365) +
+             t.revenuePerSoldT * (t.stockLossPct / 100) + t.cvValue)}</td></tr>
+      </tbody></table>
+      <p class="foot">Ground rent is usually the <em>smallest</em> component. Carry
+      and losses dominate, which is why storage economics track interest rates
+      and pile management far more than land price.</p>
+    </div></div>`;
+}
+
+/* ---------- cash cycle ----------------------------------------------------- */
+function cashCycle(t) {
+  const p = STATE.p;
+  const segs = [
+    { l: 'Voyage', d: p.voyageDays, c: '#5b8dd6' },
+    { l: 'Clearance', d: p.clearanceDays, c: '#c77dff' },
+    { l: 'Dwell in stock', d: p.dwellDays, c: '#3ddc84' },
+    { l: 'Buyer credit', d: p.receivableDays, c: '#ffd166' },
+  ].filter(s => s.d > 0);
+  const gross = segs.reduce((s, x) => s + x.d, 0);
+  const W = 1000, H = 74;
+  let x = 0;
+  const bars = segs.map(s => {
+    const w = (s.d / gross) * (W - 4);
+    const r = `<rect x="${x + 2}" y="14" width="${Math.max(w - 2, 1)}" height="26" fill="${s.c}" rx="2">
+        <title>${s.l}: ${s.d} days</title></rect>
+      <text x="${x + 2 + w / 2}" y="31" class="seg">${s.d}</text>
+      <text x="${x + 2 + w / 2}" y="56" class="bl">${w > 80 ? s.l : ''}</text>`;
+    x += w; return r;
+  }).join('');
+
+  return `<svg viewBox="0 0 ${W} ${H}" class="chart" preserveAspectRatio="none">${bars}</svg>
+    <table class="tb"><tbody>
+      <tr><td>Gross days from payment to collection</td><td class="n">${gross}</td></tr>
+      <tr><td>Less supplier credit received</td><td class="n">-${p.supplierCreditDays}</td></tr>
+      <tr class="tot"><td>Net cash cycle</td><td class="n">${t.cargoCashDays} days</td></tr>
+      <tr><td>Capital employed per tonne</td><td class="n">$${f2(t.capitalBase)}</td></tr>
+      <tr class="tot big"><td>Cost of carry</td><td class="n">$${f2(t.carry)}/t</td></tr>
+      <tr><td>Tax credit financed for ${t.taxCashDays} days</td><td class="n">$${f2(t.gstCarry + t.advTaxCarry)}/t</td></tr>
+    </tbody></table>`;
+}
+
+/* ---------- tooltips ------------------------------------------------------- */
+function attachTips() {
+  document.querySelectorAll('.q[data-tip]').forEach(el => {
+    el.onmouseenter = e => {
+      const tip = document.getElementById('tip');
+      tip.textContent = el.dataset.tip;
+      const r = el.getBoundingClientRect();
+      tip.style.display = 'block';
+      const tw = tip.offsetWidth;
+      tip.style.left = Math.min(Math.max(r.left - tw / 2, 8), innerWidth - tw - 8) + 'px';
+      tip.style.top = (r.bottom + window.scrollY + 8) + 'px';
+    };
+    el.onmouseleave = () => { document.getElementById('tip').style.display = 'none'; };
+  });
+  const sx = document.getElementById('sxKey'), sy = document.getElementById('syKey');
+  if (sx && sy) {
+    const upd = () => {
+      const host = sx.closest('.card');
+      const old = host.querySelector('.hmt'), foot = host.querySelector('.hmt ~ .foot');
+      const html = sensGrid(sx.value, sy.value);
+      old?.remove(); foot?.remove();
+      host.insertAdjacentHTML('beforeend', html);
+      attachTips();
+    };
+    sx.onchange = upd; sy.onchange = upd;
+  }
+}
+
+/* ---------- bootstrap ------------------------------------------------------ */
+function setPreset(key, keepEdits) {
+  STATE.preset = key;
+  STATE.p = { ...PRESETS[key].p };
+  renderInputs(); render();
+}
+
+function init() {
+  const ok = location.hash.length > 1 && decodeState(location.hash.slice(1));
+  if (!ok) STATE.p = { ...PRESETS[STATE.preset].p };
+
+  document.querySelectorAll('[data-preset]').forEach(b =>
+    b.onclick = () => setPreset(b.dataset.preset));
+  document.querySelectorAll('[data-view]').forEach(b =>
+    b.onclick = () => { STATE.view = b.dataset.view; renderInputs(); render(); });
+  document.querySelectorAll('[data-tab]').forEach(b =>
+    b.onclick = () => {
+      STATE.tab = b.dataset.tab;
+      document.querySelectorAll('[data-tab]').forEach(x => x.classList.toggle('on', x === b));
+      document.getElementById('modelPane').style.display = STATE.tab === 'model' ? '' : 'none';
+      document.getElementById('methodPane').style.display = STATE.tab === 'method' ? '' : 'none';
+    });
+  document.getElementById('shareBtn').onclick = shareLink;
+  document.getElementById('resetBtn').onclick = () => {
+    SUPPRESS_HASH = true;
+    location.hash = '';
+    setTimeout(() => { SUPPRESS_HASH = false; }, 0);
+    setPreset(STATE.preset);
+  };
+
+  /* A shared link opened in a tab that already has this page loaded is a
+     same-document navigation -- no reload fires. Without this the recipient
+     sees the previous scenario's numbers under the new URL. */
+  window.addEventListener('hashchange', () => {
+    if (SUPPRESS_HASH) return;
+    if (location.hash.length > 1 && decodeState(location.hash.slice(1))) {
+      renderInputs(); render();
+    }
+  });
+  document.getElementById('printBtn').onclick = () => window.print();
+
+  renderInputs(); render();
+}
+document.addEventListener('DOMContentLoaded', init);
+
+
+</script>
+</body></html>

@@ -1,0 +1,11 @@
+# Local editor / Claude Code settings
+.claude/
+
+# Node
+node_modules/
+npm-debug.log*
+
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
